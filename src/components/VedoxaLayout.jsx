@@ -6,7 +6,7 @@ import {
   ShieldCheck, Globe, BookOpen, Lock, X, Zap, Search,
   ChevronRight, LogOut, UserCircle, Coins, Share2, Menu, Edit3, Heart, Sun, Moon, Crown, Sparkles,
   LayoutDashboard, Compass, Brain, BookMarked, Camera, ArrowUpRight, Check,
-  Shuffle, Lightbulb, Info
+  Shuffle, Lightbulb, Info, Download
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -259,7 +259,7 @@ function buildOwl() {
     `<circle cx="49" cy="51" r="1.6" fill="#fff"/><circle cx="75" cy="51" r="1.6" fill="#fff"/>` +
     `<path d="M60 58L54.5 67L60 74L65.5 67Z" fill="#f97316"/><path d="M60 58L60 74" stroke="#c2410c" stroke-width="1"/>` +
     `<g fill="none" stroke="#fcd34d" stroke-width="2"><circle cx="47" cy="53" r="14.6"/><circle cx="73" cy="53" r="14.6"/></g>` +
-    HEAD_EXTRAS.gradcap().replace(/translate/g, "translate") +
+    HEAD_EXTRAS.gradcap() +
     `<rect width="120" height="120" fill="url(#v)"/></svg>`
   );
 }
@@ -606,6 +606,7 @@ export function VedoxaDashboard({
   favoriteBooksList,
   openWebReader,
   openBookDetails,
+  downloadBookPdf,
   supabaseUrl,
   showLogoutConfirm,
   setShowLogoutConfirm,
@@ -633,7 +634,7 @@ export function VedoxaDashboard({
     { Icon: Heart, color: c.rose, en: "Save", hi: "सेव करें", dEn: "Tap the heart to keep favorites", dHi: "दिल दबाकर पसंदीदा सेव करें" },
   ];
 
-  /* Esc closes the top-most layer, and the page behind stays still while a panel is open */
+  /* Esc closes the top-most layer (body scroll lock is managed centrally in page.js to avoid modal conflicts) */
   useEffect(() => {
     if (!isSidebarOpen && !showAvatarPicker) return undefined;
     const onKey = (e) => {
@@ -645,14 +646,6 @@ export function VedoxaDashboard({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [isSidebarOpen, showAvatarPicker, showLogoutConfirm, setIsSidebarOpen, setShowAvatarPicker, setShowLogoutConfirm]);
-
-  useEffect(() => {
-    if (typeof document === "undefined") return undefined;
-    if (!isSidebarOpen && !showAvatarPicker) return undefined;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = prev; };
-  }, [isSidebarOpen, showAvatarPicker]);
 
   return (
     <>
@@ -959,7 +952,7 @@ export function VedoxaDashboard({
                       </div>
                     </motion.div>
                   ) : (
-                    /* INTERACTIVE QUICK SHELF TAB INSIDE DASHBOARD */
+                    /* INTERACTIVE QUICK SHELF TAB INSIDE DASHBOARD (with Read + PDF Download) */
                     <motion.div
                       key="shelf-tab"
                       initial={{ opacity: 0, y: 8 }}
@@ -969,7 +962,7 @@ export function VedoxaDashboard({
                       className="mt-4 flex flex-col gap-4"
                     >
                       <p className={`text-[11px] leading-snug text-center ${c.muted}`}>
-                        {T("Tap an owned book to read it. Tap a favorite to see its details.", "पढ़ने के लिए अपनी किताब पर टैप करें। जानकारी देखने के लिए पसंदीदा पर टैप करें।")}
+                        {T("Tap an owned book to read or download it. Tap a favorite to see its details.", "पढ़ने या डाउनलोड करने के लिए अपनी किताब पर टैप करें। जानकारी देखने के लिए पसंदीदा पर टैप करें।")}
                       </p>
                       <div>
                         <div className="flex items-center justify-between mb-2">
@@ -988,7 +981,7 @@ export function VedoxaDashboard({
                                 tabIndex={0}
                                 onClick={() => { setIsSidebarOpen(false); openWebReader(b); }}
                                 onKeyDown={onKeyActivate(() => { setIsSidebarOpen(false); openWebReader(b); })}
-                                className={`flex items-center gap-3 p-2.5 rounded-2xl border cursor-pointer transition-colors hover:border-emerald-500/45 ${sideCard}`}
+                                className={`flex items-center gap-2.5 p-2.5 rounded-2xl border cursor-pointer transition-colors hover:border-emerald-500/45 ${sideCard}`}
                               >
                                 <div className="w-10 h-12 rounded-lg overflow-hidden bg-amber-500/10 border border-amber-500/20 shrink-0 flex items-center justify-center">
                                   {b.cover_path ? (
@@ -1001,6 +994,17 @@ export function VedoxaDashboard({
                                   <div className="text-xs font-bold truncate">{b.title}</div>
                                   <div className={`text-[10px] truncate ${c.muted}`}>{T(`by ${b.author}`, `${b.author} द्वारा`)}</div>
                                 </div>
+                                {typeof downloadBookPdf === "function" && (
+                                  <button
+                                    type="button"
+                                    title={T("Download PDF", "पीडीएफ डाउनलोड करें")}
+                                    aria-label={T("Download PDF", "पीडीएफ डाउनलोड करें")}
+                                    onClick={(e) => { e.stopPropagation(); downloadBookPdf(b); }}
+                                    className={`p-1.5 rounded-lg border shrink-0 transition-colors cursor-pointer ${isDark ? "bg-white/[0.05] border-white/[0.1] text-amber-400 hover:bg-amber-500/15" : "bg-amber-50 border-amber-200 text-amber-600 hover:bg-amber-100"}`}
+                                  >
+                                    <Download size={13} />
+                                  </button>
+                                )}
                                 <span className={`px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/35 ${c.emerald} text-[10px] font-extrabold shrink-0`}>
                                   {T("Read", "पढ़ें")}
                                 </span>
@@ -1193,7 +1197,12 @@ export function VedoxaNavbar({
                           <div className="font-bold text-xs truncate">{book.title}</div>
                           <div className="text-[10px] opacity-70 truncate">{T(`by ${book.author}`, `${book.author} द्वारा`)}</div>
                         </div>
-                        <span className={`text-xs font-extrabold ${c.gold} shrink-0`}>₹{book.final_price}</span>
+                        <div className="flex flex-col items-end shrink-0">
+                          {book.discount > 0 && Number(book.base_price) > Number(book.final_price) && (
+                            <span className="text-[9px] line-through decoration-rose-500 opacity-65">₹{book.base_price}</span>
+                          )}
+                          <span className={`text-xs font-extrabold ${c.gold}`}>₹{book.final_price}</span>
+                        </div>
                       </div>
                     ))
                   ) : (
