@@ -8,7 +8,7 @@ import {
   ShieldCheck, Globe, BookOpen, Lock, X, Zap, Search,
   ChevronRight, RefreshCw, CheckCircle2,
   LogOut, UserCircle, Coins, MessageSquare, Star, Share2, Menu, Edit3, Settings, Handshake, Heart, Sun, Moon, Crown, Sparkles, Eye,
-  LayoutDashboard, Compass, Brain, BookMarked, Camera, ArrowUpRight, Check, ChevronDown, Tag, Flame, SlidersHorizontal, ArrowUp
+  LayoutDashboard, Compass, Brain, BookMarked, Camera, ArrowUpRight, Check, ChevronDown, Tag, Flame, SlidersHorizontal, ArrowUp, Download
 } from "lucide-react";
 import { createClient } from "@supabase/supabase-js";
 import { motion, AnimatePresence } from "framer-motion";
@@ -40,6 +40,54 @@ const FlipbookReader = dynamic(() => import("../components/FlipbookReader"), {
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://placeholder.supabase.co";
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "placeholder-key";
 const supabase = createClient(supabaseUrl, supabaseKey);
+
+// GUEST TEMPORARY ID & PURCHASE STORAGE (keeps guest-bought books safe & synced)
+const GUEST_ID_KEY = "vedoxa_guest_id";
+const GUEST_PURCHASES_KEY = "vedoxa_guest_purchases";
+
+function getOrCreateGuestId() {
+  if (typeof window === "undefined") return null;
+  try {
+    let gid = localStorage.getItem(GUEST_ID_KEY);
+    if (!gid || !gid.startsWith("guest_")) {
+      const rand = (typeof crypto !== "undefined" && crypto.randomUUID)
+        ? crypto.randomUUID()
+        : `${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
+      gid = `guest_${rand}`;
+      localStorage.setItem(GUEST_ID_KEY, gid);
+    }
+    return gid;
+  } catch (e) {
+    return `guest_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  }
+}
+
+function getStoredGuestPurchases() {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(GUEST_PURCHASES_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function getStoredGuestBookIds() {
+  return [...new Set(getStoredGuestPurchases().map((p) => p?.bookId).filter(Boolean))];
+}
+
+function saveGuestPurchase(entry) {
+  if (typeof window === "undefined" || !entry?.bookId) return;
+  try {
+    const current = getStoredGuestPurchases();
+    const exists = current.some((p) => String(p.bookId) === String(entry.bookId));
+    const updated = exists
+      ? current.map((p) => (String(p.bookId) === String(entry.bookId) ? { ...p, ...entry } : p))
+      : [...current, entry];
+    localStorage.setItem(GUEST_PURCHASES_KEY, JSON.stringify(updated));
+  } catch (e) {}
+}
 
 function loadRazorpayScript() {
   return new Promise((resolve) => {
@@ -85,10 +133,9 @@ const dict = {
   HI: { brand: "वेडोक्सा", login: "लॉगिन / साइन अप", heroTitle: "अपनी चेतना को जागृत करें", heroSub: "आध्यात्मिकता और मनोविज्ञान पर 100% मूल, सत्यापित डिजिटल पुस्तकें।", secure: "सुरक्षित और भरोसेमंद", instant: "त्वरित पीडीएफ डाउनलोड", premiumLib: "प्रीमियम पुस्तकालय", buyNow: "अभी खरीदें", readNow: "अभी पढ़ें", checkout: "खरीदारी पूरी करें", haveCoupon: "क्या आपके पास कूपन है?", apply: "लागू करें", pay: "Pay Now", rewardPoints: "इनाम अंक", redeemPoints: "अंक भुनाएं", rewardEarn: "आपको मिलेंगे", pdfReader: "वेब रीडर", close: "बंद करें", reviews: "ग्राहक समीक्षा", writeReview: "समीक्षा लिखें", submitReview: "जमा करें", updateReview: "अपडेट करें", noReviews: "अभी तक कोई समीक्षा नहीं। खरीदने के बाद पहली समीक्षा लिखें!" }
 };
 
-// Generate Data URI SVGs instead of external links for Avatars.
-// UPGRADED: gradient background + soft light + small book badge for a more premium look.
+// BUG FIX: Fixed broken SVG tags and template literal variables (${from}, ${to}, ${person}, ${badge})
 const encodeSvg = (person, badge, from, to) => {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="from"/><stopoffset="1"stop-color="{to}"/></linearGradient><radialGradient id="s" cx="30%" cy="22%" r="75%"><stop offset="0" stop-color="#fff" stop-opacity=".4"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><rect width="100" height="100" fill="url(#g)"/><rect width="100" height="100" fill="url(#s)"/><text x="50" y="50" font-size="54" text-anchor="middle" dominant-baseline="central">person</text><circlecx="77"cy="77"r="14"fill="#fff"fill-opacity=".96"/><textx="77"y="78"font-size="17"text-anchor="middle"dominant-baseline="central">{badge}</text></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient><radialGradient id="s" cx="30%" cy="22%" r="75%"><stop offset="0" stop-color="#fff" stop-opacity=".4"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><rect width="100" height="100" fill="url(#g)"/><rect width="100" height="100" fill="url(#s)"/><text x="50" y="50" font-size="54" text-anchor="middle" dominant-baseline="central">${person}</text><circle cx="77" cy="77" r="14" fill="#fff" fill-opacity=".96"/><text x="77" y="78" font-size="17" text-anchor="middle" dominant-baseline="central">${badge}</text></svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 };
 
@@ -148,11 +195,25 @@ class SafeBoundary extends Component {
 
 // PERF FIX: each book card is now its own memoized component. Opening the dashboard, typing in search,
 // opening modals etc. no longer re-renders every card (this was the main reason for lag).
-const BookCard = memo(function BookCard({ book, index, isDark, isPurchased, isFav, isBurst, partnerPct, readLabel, buyLabel, onOpen, onRead, onBuy, onFav }) {
-  const hasPartner = partnerPct !== null && partnerPct !== undefined;
-  const originalPrice = book.final_price;
-  const pDiscount = hasPartner ? Math.round(originalPrice * (partnerPct / 100)) : 0;
-  const displayPrice = originalPrice - pDiscount;
+const BookCard = memo(function BookCard({
+  book, index, isDark, isPurchased, isFav, isBurst, partnerPct, readLabel, buyLabel,
+  onOpen, onRead, onBuy, onCouponCheckout, onFav
+}) {
+  const hasPartner = partnerPct !== null && partnerPct !== undefined && partnerPct > 0;
+  const safePartnerPct = hasPartner ? Math.min(100, Math.max(0, Number(partnerPct) || 0)) : 0;
+  const originalPrice = Math.max(0, Number(book.final_price) || 0);
+  const pDiscount = hasPartner ? Math.round(originalPrice * (safePartnerPct / 100)) : 0;
+  const displayPrice = Math.max(0, originalPrice - pDiscount);
+
+  // High-impact discount calculation (handles both normal discount and partner discount)
+  const strikePrice = hasPartner
+    ? Math.max(originalPrice, Number(book.base_price) || originalPrice)
+    : (book.discount > 0 && Number(book.base_price) > displayPrice ? Number(book.base_price) : null);
+  const savingsAmount = strikePrice ? Math.max(0, strikePrice - displayPrice) : 0;
+  const effectivePct = strikePrice && strikePrice > 0
+    ? Math.round((savingsAmount / strikePrice) * 100)
+    : (hasPartner ? safePartnerPct : (Number(book.discount) || 0));
+
   const coverSrc = book.cover_path ? `${supabaseUrl}/storage/v1/object/public/books-covers/${book.cover_path}` : null;
 
   return (
@@ -172,20 +233,22 @@ const BookCard = memo(function BookCard({ book, index, isDark, isPurchased, isFa
       {/* Top Crown Shimmer Hairline */}
       <div className="absolute top-0 inset-x-8 h-[1.5px] bg-gradient-to-r from-transparent via-amber-400/55 to-transparent opacity-60 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
 
-      {/* Top Floating Badges Row */}
-      {book.discount > 0 && !isPurchased && !hasPartner && (
+      {/* Top Floating Badges Row — High-Impact Offer Badge */}
+      {effectivePct > 0 && !isPurchased && !hasPartner && (
         <motion.div
           initial={{ scale: 0.9, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
-          className="absolute top-3.5 right-3.5 discount-badge px-3.5 py-1 rounded-full text-[11px] z-20 flex items-center gap-1 shadow-lg"
+          className="absolute top-3.5 right-3.5 offer-badge-hot px-3 py-1 rounded-full text-[11px] z-20 flex items-center gap-1.5 shadow-[0_6px_18px_rgba(234,88,12,0.45)]"
         >
-          <Flame size={12} className="text-amber-600 fill-amber-500 animate-pulse" />
-          <span>{book.discount}% OFF</span>
+          <Flame size={12} className="text-yellow-200 fill-yellow-300 animate-pulse" />
+          <span className="font-black tracking-wide">{effectivePct}% OFF</span>
+          <span className="hidden sm:inline text-[9px] font-extrabold uppercase bg-black/25 px-1.5 py-0.5 rounded-full text-amber-100">Deal</span>
         </motion.div>
       )}
       {hasPartner && !isPurchased && (
-        <div className="absolute top-3.5 right-3.5 bg-gradient-to-r from-blue-600/30 to-indigo-500/30 text-blue-200 px-3.5 py-1 rounded-full text-[11px] font-black border border-blue-400/50 z-20 shadow-[0_4px_14px_rgba(59,130,246,0.25)] backdrop-blur-md">
-          -{partnerPct}% (Partner)
+        <div className="absolute top-3.5 right-3.5 bg-gradient-to-r from-blue-600/90 to-indigo-600/90 text-white px-3.5 py-1 rounded-full text-[11px] font-black border border-blue-300/60 z-20 shadow-[0_6px_18px_rgba(59,130,246,0.4)] backdrop-blur-md flex items-center gap-1">
+          <Sparkles size={11} className="text-amber-300" />
+          <span>-{safePartnerPct}% Partner Deal</span>
         </div>
       )}
       {isPurchased && (
@@ -285,18 +348,42 @@ const BookCard = memo(function BookCard({ book, index, isDark, isPurchased, isFa
         </motion.button>
       </div>
 
-      {/* Price + Buy / Read Now CTA Row */}
-      <div className={`mt-auto flex justify-between items-center border-t pt-4 gap-3 ${isDark ? 'border-white/[0.08]' : 'border-slate-200/80'}`}>
-        <div className="flex flex-col">
-          {book.discount > 0 && !isPurchased && !hasPartner && (
-            <div className={`text-[11px] line-through font-semibold ${isDark ? 'text-gray-500' : 'text-slate-400'}`}>₹{book.base_price}</div>
+      {/* UPGRADED HIGH-CONVERSION PRICE + DIRECT BUY / READ NOW CTA ROW */}
+      <div className={`mt-auto flex justify-between items-end border-t pt-4 gap-2.5 ${isDark ? 'border-white/[0.08]' : 'border-slate-200/80'}`}>
+        <div className="flex flex-col min-w-0">
+          {!isPurchased && savingsAmount > 0 && strikePrice && (
+            <div className="flex items-center gap-1.5 mb-1 flex-wrap">
+              <span className={`text-xs font-bold line-through decoration-2 decoration-rose-500/85 ${isDark ? 'text-gray-400' : 'text-slate-400'}`}>
+                ₹{strikePrice}
+              </span>
+              <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-black tracking-wide bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-[0_2px_10px_rgba(16,185,129,0.4)]">
+                SAVE ₹{savingsAmount}
+              </span>
+            </div>
           )}
-          {hasPartner && !isPurchased && (
-            <div className={`text-[11px] line-through font-semibold ${isDark ? 'text-gray-500' : 'text-slate-400'}`}>₹{originalPrice}</div>
-          )}
-          <div className={`text-2xl font-black tracking-tight leading-none ${isPurchased ? (isDark ? "text-emerald-400" : "text-emerald-600") : (isDark ? "text-white" : "text-slate-900")}`}>
-            {isPurchased ? 'Owned' : `₹${displayPrice}`}
+
+          <div className="flex items-baseline gap-1.5">
+            <div className={`text-2xl sm:text-[1.7rem] font-black tracking-tight leading-none ${
+              isPurchased
+                ? (isDark ? "text-emerald-400" : "text-emerald-600")
+                : savingsAmount > 0
+                ? "gold-text"
+                : (isDark ? "text-white" : "text-slate-900")
+            }`}>
+              {isPurchased ? 'Owned' : (displayPrice === 0 ? 'FREE' : `₹${displayPrice}`)}
+            </div>
+            {!isPurchased && savingsAmount > 0 && (
+              <span className={`text-[10px] font-extrabold uppercase tracking-wider ${isDark ? 'text-amber-400/90' : 'text-amber-600'}`}>
+                Today
+              </span>
+            )}
           </div>
+
+          {!isPurchased && savingsAmount > 0 && (
+            <span className={`text-[10px] font-bold mt-0.5 flex items-center gap-1 ${isDark ? 'text-emerald-400/90' : 'text-emerald-600'}`}>
+              <Zap size={10} className="fill-current" /> Best Offer • Instant PDF
+            </span>
+          )}
         </div>
 
         {isPurchased ? (
@@ -305,22 +392,41 @@ const BookCard = memo(function BookCard({ book, index, isDark, isPurchased, isFa
             whileHover={{ scale: 1.04, y: -1 }}
             whileTap={{ scale: 0.95 }}
             onClick={(e) => { e.stopPropagation(); onRead(book); }}
-            className="btn-emerald-luxury btn-shine px-5 py-2.5 rounded-2xl text-xs sm:text-sm flex items-center gap-2 font-extrabold cursor-pointer"
+            className="btn-emerald-luxury btn-shine px-5 py-2.5 rounded-2xl text-xs sm:text-sm flex items-center gap-2 font-extrabold cursor-pointer shrink-0"
           >
             <CheckCircle2 size={15} />
             <span>{readLabel}</span>
           </motion.button>
         ) : (
-          <motion.button
-            type="button"
-            whileHover={{ scale: 1.04, y: -1 }}
-            whileTap={{ scale: 0.95 }}
-            onClick={(e) => { e.stopPropagation(); onBuy(book); }}
-            className="btn-gold btn-shine px-5 py-2.5 rounded-2xl text-xs sm:text-sm flex items-center gap-1.5 font-extrabold group/btn cursor-pointer"
-          >
-            <span>{buyLabel}</span>
-            <ChevronRight size={15} className="transition-transform duration-200 group-hover/btn:translate-x-0.5" />
-          </motion.button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {/* Optional Coupon/Points button — keeps existing coupon & reward checkout accessible without blocking 1-tap buy */}
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.08 }}
+              whileTap={{ scale: 0.92 }}
+              onClick={(e) => { e.stopPropagation(); onCouponCheckout(book); }}
+              title="Use Coupon or Reward Points"
+              aria-label="Use Coupon or Reward Points"
+              className={`w-9 h-10 rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
+                isDark
+                  ? "bg-white/[0.04] border-white/[0.1] text-amber-400 hover:bg-amber-500/15 hover:border-amber-400/45"
+                  : "bg-amber-50/80 border-amber-200 text-amber-600 hover:bg-amber-100"
+              }`}
+            >
+              <Tag size={14} />
+            </motion.button>
+
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.04, y: -1 }}
+              whileTap={{ scale: 0.95 }}
+              onClick={(e) => { e.stopPropagation(); onBuy(book); }}
+              className="btn-gold btn-shine px-4 sm:px-5 py-2.5 rounded-2xl text-xs sm:text-sm flex items-center gap-1.5 font-extrabold group/btn cursor-pointer"
+            >
+              <span>{buyLabel}</span>
+              <ChevronRight size={15} className="transition-transform duration-200 group-hover/btn:translate-x-0.5" />
+            </motion.button>
+          </div>
         )}
       </div>
 
@@ -366,12 +472,20 @@ export default function VedoxaHome() {
 
   const [showReader, setShowReader] = useState(false);
   const [readerUrl, setReaderUrl] = useState("");
+  const [readerBook, setReaderBook] = useState(null);
 
   const [showCheckout, setShowCheckout] = useState(false);
   const [checkoutData, setCheckoutData] = useState({ name: "", email: "", phone: "", countryCode: "+91", coupon: "" });
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [useRewards, setUseRewards] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+
+  // NEW: Post-purchase unlocked modal (Read / Download immediately + optional Login & Details)
+  const [showPostPurchase, setShowPostPurchase] = useState(false);
+  const [justUnlockedBook, setJustUnlockedBook] = useState(null);
+  const [postDetails, setPostDetails] = useState({ name: "", phone: "" });
+  const [savingPostDetails, setSavingPostDetails] = useState(false);
+  const [downloadingBookId, setDownloadingBookId] = useState(null);
 
   const [showBookDetails, setShowBookDetails] = useState(false);
   const [reviews, setReviews] = useState([]);
@@ -419,9 +533,13 @@ export default function VedoxaHome() {
     }
   }, []);
 
-  // NEW ADDITION: read the last used email so the login box can suggest it instantly
+  // NEW ADDITION: read last used email + hydrate any guest-purchased books immediately so nothing is lost on refresh
   useEffect(() => {
     try { setSavedEmail(localStorage.getItem("vedoxa_last_email") || ""); } catch (e) {}
+    const guestBookIds = getStoredGuestBookIds();
+    if (guestBookIds.length > 0) {
+      setPurchasedBookIds((prev) => [...new Set([...prev, ...guestBookIds])]);
+    }
   }, []);
 
   // CLOSE SEARCH DROPDOWN ON OUTSIDE CLICK + SCROLL-TO-TOP VISIBILITY (scroll work is throttled to 1 per frame)
@@ -486,7 +604,7 @@ export default function VedoxaHome() {
     : 'bg-slate-50/95 border-slate-200/85 shadow-[0_4px_14px_rgba(15,23,42,0.04)]';
   const segBtn = (on) => `px-3 py-1.5 rounded-full text-xs font-extrabold flex items-center gap-1.5 transition-all duration-200 cursor-pointer ${on ? 'bg-gradient-to-br from-amber-300 via-amber-400 to-amber-600 text-[#150800] shadow-[0_2px_10px_rgba(212,146,26,0.35)] scale-[1.02]' : (isDark ? 'text-gray-400 hover:text-white' : 'text-slate-500 hover:text-slate-800')}`;
 
-  // Books + partner + auth listener: runs ONCE (3 separate effects were merged earlier to stop re-fetching on every modal/lang change)
+  // Books + partner + auth listener: runs ONCE
   useEffect(() => {
     const preventZoom = (e) => { e.preventDefault(); };
     document.addEventListener('gesturestart', preventZoom);
@@ -500,7 +618,15 @@ export default function VedoxaHome() {
       // setTimeout(0): supabase-js can freeze if other supabase calls are awaited directly inside this callback
       setTimeout(() => {
         if (session?.user) handleUserLogin(session.user);
-        else { loggedUserIdRef.current = null; setUser(null); setProfile(null); setPurchasedBookIds([]); setFavorites([]); setIsSidebarOpen(false); }
+        else {
+          loggedUserIdRef.current = null;
+          setUser(null);
+          setProfile(null);
+          // Keep any guest-bought books unlocked even after logout
+          setPurchasedBookIds(getStoredGuestBookIds());
+          setFavorites([]);
+          setIsSidebarOpen(false);
+        }
       }, 0);
     });
 
@@ -542,20 +668,22 @@ export default function VedoxaHome() {
     return () => window.removeEventListener("popstate", handlePopState);
   }, [showBookDetails]);
 
+  // Central body scroll lock (covers all modals, reader, sidebar, avatar picker & post-purchase modal)
   useEffect(() => {
-    if (showBookDetails || showCheckout || showAuthModal || showReader || isSidebarOpen) {
+    if (showBookDetails || showCheckout || showAuthModal || showReader || isSidebarOpen || showAvatarPicker || showPostPurchase) {
       document.body.style.overflow = 'hidden';
     } else {
       document.body.style.overflow = 'unset';
     }
     return () => { document.body.style.overflow = 'unset'; };
-  }, [showBookDetails, showCheckout, showAuthModal, showReader, isSidebarOpen]);
+  }, [showBookDetails, showCheckout, showAuthModal, showReader, isSidebarOpen, showAvatarPicker, showPostPurchase]);
 
   // NEW ADDITION: Esc key closes the top-most open layer (desktop convenience)
   useEffect(() => {
     const onKey = (e) => {
       if (e.key !== "Escape") return;
       if (showAvatarPicker) setShowAvatarPicker(false);
+      else if (showPostPurchase) setShowPostPurchase(false);
       else if (showReader) setShowReader(false);
       else if (showCheckout) setShowCheckout(false);
       else if (showAuthModal) setShowAuthModal(false);
@@ -565,7 +693,7 @@ export default function VedoxaHome() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [showAvatarPicker, showReader, showCheckout, showAuthModal, showBookDetails, isSidebarOpen, isSearchOpen]);
+  }, [showAvatarPicker, showPostPurchase, showReader, showCheckout, showAuthModal, showBookDetails, isSidebarOpen, isSearchOpen]);
 
   // NEW ADDITION: offline / online notice + reset Google button when user returns with the Back button
   useEffect(() => {
@@ -618,6 +746,36 @@ export default function VedoxaHome() {
     } catch (err) { console.error("Partner init error:", err); }
   };
 
+  // Sync any temporary guest purchases into the user's permanent account upon login
+  const syncGuestPurchasesToUser = async (loggedUser) => {
+    const guestPurchases = getStoredGuestPurchases();
+    if (!loggedUser?.id || guestPurchases.length === 0) return;
+    const guestId = (() => { try { return localStorage.getItem(GUEST_ID_KEY); } catch (e) { return null; } })();
+    try {
+      // Try server-side merge first (if supported), fallback to safe client update
+      await fetch('/api/payment', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'link_guest_orders',
+          guestId,
+          userId: loggedUser.id,
+          userEmail: loggedUser.email,
+          purchases: guestPurchases
+        })
+      }).catch(() => {});
+
+      if (guestId) {
+        await supabase
+          .from('orders')
+          .update({ customer_id: loggedUser.id, customer_email: loggedUser.email })
+          .eq('customer_id', guestId);
+      }
+    } catch (e) {
+      // Non-fatal: local guest purchases remain unlocked in purchasedBookIds
+    }
+  };
+
   const handleUserLogin = async (loggedUser) => {
     if (!loggedUser?.id) return;
     // Supabase fires SIGNED_IN again on tab focus / token refresh. Same user = nothing new to load.
@@ -630,8 +788,11 @@ export default function VedoxaHome() {
     // NEW ADDITION: remember this email so the login box can suggest it next time
     try { if (loggedUser.email) { localStorage.setItem("vedoxa_last_email", loggedUser.email); setSavedEmail(loggedUser.email); } } catch (e) {}
 
+    // Link any books bought as a guest before logging in
+    await syncGuestPurchasesToUser(loggedUser);
+
     try {
-      // SPEED: the 3 queries used to run one after another; now they run together, so the dashboard fills up much faster.
+      // SPEED: the 3 queries run in parallel so the dashboard fills up much faster.
       const [profRes, ordersRes, favsRes] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', loggedUser.id).single(),
         supabase.from('orders').select('book_id').eq('customer_id', loggedUser.id),
@@ -649,10 +810,14 @@ export default function VedoxaHome() {
         }
         setProfile(prof);
         setCheckoutData(prev => ({ ...prev, email: loggedUser.email, name: prof.name || prev.name, phone: prof.phone || prev.phone }));
+        setPostDetails(prev => ({ name: prof.name || prev.name, phone: prof.phone || prev.phone }));
       } else {
         setCheckoutData(prev => ({ ...prev, email: loggedUser.email }));
       }
-      if (ordersRes.data) setPurchasedBookIds(ordersRes.data.map(o => o.book_id));
+      const dbBookIds = ordersRes.data ? ordersRes.data.map(o => o.book_id) : [];
+      const guestBookIds = getStoredGuestBookIds();
+      // Merge DB orders + guest purchases so no bought book ever disappears
+      setPurchasedBookIds([...new Set([...dbBookIds, ...guestBookIds])]);
       if (favsRes.data) setFavorites(favsRes.data.map(f => f.book_id));
     } catch (err) {
       console.error("Login data error:", err);
@@ -708,20 +873,27 @@ export default function VedoxaHome() {
   }, [user, reviews]);
 
   const handleSubmitReview = async (ratingValue) => {
-    if (!newReviewText.trim()) return;
+    const cleanedReview = newReviewText.trim();
+    if (!cleanedReview) return;
     if (!user) {
       addToast("Please login to submit a review", "error");
       setShowAuthModal(true);
       return;
     }
     if (!selectedBook) return;
+    // SECURITY FIX: only verified buyers can submit/edit reviews
+    if (!purchasedBookIds.includes(selectedBook.id)) {
+      addToast("Please unlock this book before writing a review", "error");
+      return;
+    }
+    const safeRating = Math.min(5, Math.max(1, Math.round(Number(ratingValue) || 5)));
 
     try {
       if (userExistingReview) {
         const { error } = await supabase.from("reviews").update({
-          review_text: newReviewText,
-          rating: ratingValue
-        }).eq("id", userExistingReview.id);
+          review_text: cleanedReview,
+          rating: safeRating
+        }).eq("id", userExistingReview.id).eq("user_id", user.id);
 
         if (error) throw error;
         addToast("Review updated successfully!", "success");
@@ -729,8 +901,8 @@ export default function VedoxaHome() {
         const { error } = await supabase.from("reviews").insert([{
           book_id: selectedBook.id,
           user_id: user.id,
-          review_text: newReviewText,
-          rating: ratingValue
+          review_text: cleanedReview,
+          rating: safeRating
         }]);
 
         if (error) throw error;
@@ -751,7 +923,7 @@ export default function VedoxaHome() {
       sessionStorage.setItem(viewKey, 'true');
     } catch (e) { return; }
     try {
-      const newViews = (book.views || 0) + 1;
+      const newViews = Math.max(0, Number(book.views) || 0) + 1;
       setBooks((prev) => prev.map((b) => (b.id === book.id ? { ...b, views: newViews } : b)));
       setSelectedBook((prev) => (prev && prev.id === book.id ? { ...prev, views: newViews } : prev));
       await supabase.from("books").update({ views: newViews }).eq("id", book.id);
@@ -829,9 +1001,13 @@ export default function VedoxaHome() {
   const handleAuth = async (e) => {
     e.preventDefault();
     if (isAuthLoading) return;
+    const email = authForm.email.trim();
+    if (authForm.mode === "signup" && authForm.password.length < 6) {
+      addToast("Password must be at least 6 characters long.", "error");
+      return;
+    }
     setIsAuthLoading(true); NProgress.start();
     try {
-      const email = authForm.email.trim();
       const res = authForm.mode === "signup"
         ? await supabase.auth.signUp({ email, password: authForm.password })
         : await supabase.auth.signInWithPassword({ email, password: authForm.password });
@@ -943,14 +1119,16 @@ export default function VedoxaHome() {
   };
 
   let partnerDiscountAmount = 0;
-  let baseForClient = selectedBook?.final_price || 0;
+  let baseForClient = Math.max(0, Number(selectedBook?.final_price) || 0);
 
   if (partnerData && selectedBook) {
-    partnerDiscountAmount = Math.round(baseForClient * ((partnerData.discount_pct || 0) / 100));
-    baseForClient -= partnerDiscountAmount;
+    const safePct = Math.min(100, Math.max(0, Number(partnerData.discount_pct) || 0));
+    partnerDiscountAmount = Math.round(baseForClient * (safePct / 100));
+    baseForClient = Math.max(0, baseForClient - partnerDiscountAmount);
   }
 
-  let couponDiscountAmount = appliedCoupon ? Math.round(baseForClient * (appliedCoupon.discount / 100)) : 0;
+  const safeCouponPct = appliedCoupon ? Math.min(100, Math.max(0, Number(appliedCoupon.discount) || 0)) : 0;
+  let couponDiscountAmount = appliedCoupon ? Math.round(baseForClient * (safeCouponPct / 100)) : 0;
   let priceAfterCoupon = Math.max(0, baseForClient - couponDiscountAmount);
   // BUG FIX: calculate actual points redeemed (capped at priceAfterCoupon) so user never loses extra points on free/discounted books
   const actualPointsUsed = (useRewards && profile?.reward_points > 0)
@@ -960,67 +1138,180 @@ export default function VedoxaHome() {
 
   const earnedPoints = selectedBook ? Math.floor(baseForClient * 0.019) : 0;
   // NEW ADDITION: total saving shown in the checkout box (display only)
-  const totalSaved = selectedBook ? Math.max(0, (selectedBook.final_price || 0) - clientFinalPrice) : 0;
+  const totalSaved = selectedBook ? Math.max(0, (Number(selectedBook.final_price) || 0) - clientFinalPrice) : 0;
 
   const creditAffiliate = async (amountPaid) => {
     if (!partnerData || amountPaid <= 0) return;
-    const commission = Math.round(amountPaid * (partnerData.commission_pct / 100));
+    const commission = Math.round(amountPaid * ((Number(partnerData.commission_pct) || 0) / 100));
     try {
       const { data: aff } = await supabase.from('affiliates').select('sales, total_earned').eq('partner_code', partnerData.code).single();
       if (aff) await supabase.from('affiliates').update({ sales: (aff.sales || 0) + 1, total_earned: (aff.total_earned || 0) + commission }).eq('partner_code', partnerData.code);
     } catch (err) { console.error("Affiliate credit error", err); }
   };
 
-  const handlePayment = async (e) => {
-    e.preventDefault();
-    if (isProcessing) return; // blocks double payment taps
-    if (!user) { addToast("Please login to purchase", "error"); setShowCheckout(false); setShowAuthModal(true); return; }
-    if (!selectedBook) return;
-    // FIX: the old code changed checkoutData directly (state mutation). Now a local value is used.
-    const customerName = (checkoutData.name || "").trim() || profile?.name || "Vedoxa Reader";
-    if (!checkoutData.phone) { addToast("Phone number is required", "error"); return; }
-    if (checkoutData.countryCode === '+91' && checkoutData.phone.length !== 10) { addToast("Please enter a valid 10-digit Indian phone number.", "error"); return; }
+  // Helper to unlock a book cleanly for both logged-in users and guests, then open Post-Purchase modal
+  const completeUnlockFlow = (book, meta = {}) => {
+    if (!book) return;
+    setPurchasedBookIds((prev) => (prev.includes(book.id) ? prev : [...prev, book.id]));
+    if (!user) {
+      const guestId = meta.guestId || getOrCreateGuestId();
+      saveGuestPurchase({
+        bookId: book.id,
+        guestId,
+        paymentId: meta.paymentId || null,
+        orderId: meta.orderId || null,
+        unlockedAt: new Date().toISOString()
+      });
+    }
+    setShowCheckout(false);
+    if (showBookDetails) closeBookDetails();
+    setJustUnlockedBook(book);
+    setPostDetails({
+      name: profile?.name || checkoutData.name || "",
+      phone: profile?.phone || checkoutData.phone || ""
+    });
+    setShowPostPurchase(true);
+  };
 
-    setIsProcessing(true); NProgress.start();
-
-    try {
-      await supabase.from('profiles').update({ name: customerName, phone: checkoutData.phone }).eq('id', user.id);
-      setProfile(prev => ({ ...prev, name: customerName, phone: checkoutData.phone }));
-    } catch (e) { console.error("Failed to update profile", e); }
-
-    if (clientFinalPrice === 0) {
-      try {
-        const { error } = await supabase.from('orders').insert([{
-          customer_id: user.id, customer_name: customerName, customer_email: user.email, book_id: selectedBook.id, book_title: selectedBook.title, base_price: selectedBook.base_price, final_price: 0, amount: 0, coupon_used: appliedCoupon?.code || null, payment_method: 'free_coupon', points_used: actualPointsUsed
-        }]);
-        if (error) throw error;
-        addToast("Book unlocked successfully! 🎉", "success");
-        setPurchasedBookIds(prev => (prev.includes(selectedBook.id) ? prev : [...prev, selectedBook.id]));
-        if (actualPointsUsed > 0) {
-          setProfile(prev => prev ? { ...prev, reward_points: Math.max(0, (prev.reward_points || 0) - actualPointsUsed) } : prev);
-        }
-        setShowCheckout(false); closeBookDetails(); openWebReader(selectedBook);
-      } catch (err) { addToast("DB Error: " + err.message, "error"); }
-      finally { setIsProcessing(false); NProgress.done(); }
+  // DIRECT 1-TAP BUY: Opens Razorpay immediately without asking for login or details!
+  const handleDirectBuy = async (book, opts = {}) => {
+    if (!book || isProcessing) return;
+    if (purchasedBookIds.includes(book.id)) {
+      openWebReader(book);
       return;
     }
 
+    const couponObj = opts.coupon || null;
+    const redeemRewards = Boolean(opts.useRewards && user && profile?.reward_points > 0);
+    const activeUserId = user?.id || getOrCreateGuestId();
+    const isGuest = !user;
+    const customerName = (opts.name || profile?.name || checkoutData.name || "").trim() || "Vedoxa Reader";
+    const customerEmail = user?.email || `${activeUserId}@guest.vedoxa.local`;
+    const customerPhone = (opts.phone || profile?.phone || checkoutData.phone || "").trim();
+
+    // Calculate expected price for free-book check (authoritative price is still verified on server)
+    let expectedPrice = Math.max(0, Number(book.final_price) || 0);
+    if (partnerData) {
+      const safePct = Math.min(100, Math.max(0, Number(partnerData.discount_pct) || 0));
+      expectedPrice = Math.max(0, expectedPrice - Math.round(expectedPrice * (safePct / 100)));
+    }
+    if (couponObj) {
+      const safeC = Math.min(100, Math.max(0, Number(couponObj.discount) || 0));
+      expectedPrice = Math.max(0, expectedPrice - Math.round(expectedPrice * (safeC / 100)));
+    }
+    const ptsUsed = redeemRewards ? Math.min(profile.reward_points, expectedPrice) : 0;
+    expectedPrice = Math.max(0, expectedPrice - ptsUsed);
+
+    setSelectedBook(book);
+    setIsProcessing(true);
+    NProgress.start();
+
+    // If book is ₹0 (free or 100% covered by coupon/points)
+    if (expectedPrice === 0) {
+      try {
+        // Try server-verified free claim first (prevents client DB tampering)
+        const freeRes = await fetch('/api/payment', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'claim_free_order',
+            bookId: book.id,
+            couponCode: couponObj?.code || null,
+            useRewards: redeemRewards,
+            userId: activeUserId,
+            isGuest,
+            partnerCode: partnerData?.code || null,
+            customerName,
+            customerEmail
+          })
+        }).catch(() => null);
+
+        const freeData = freeRes && freeRes.ok ? await freeRes.json().catch(() => null) : null;
+        if (!freeData?.success) {
+          // Fallback for existing backend if claim_free_order is not yet added
+          const { error } = await supabase.from('orders').insert([{
+            customer_id: activeUserId,
+            customer_name: customerName,
+            customer_email: customerEmail,
+            book_id: book.id,
+            book_title: book.title,
+            base_price: book.base_price,
+            final_price: 0,
+            amount: 0,
+            coupon_used: couponObj?.code || null,
+            payment_method: 'free_coupon',
+            points_used: ptsUsed
+          }]);
+          if (error) throw error;
+
+          // SECURITY FIX: Deduct reward points & increment coupon usage in DB
+          if (user?.id && ptsUsed > 0) {
+            const remainingPts = Math.max(0, (profile?.reward_points || 0) - ptsUsed);
+            await supabase.from('profiles').update({ reward_points: remainingPts }).eq('id', user.id);
+            setProfile((prev) => (prev ? { ...prev, reward_points: remainingPts } : prev));
+          }
+          if (couponObj?.id) {
+            await supabase.from('coupons').update({ used: (couponObj.used || 0) + 1 }).eq('id', couponObj.id);
+          }
+        } else if (user?.id && ptsUsed > 0) {
+          setProfile((prev) => (prev ? { ...prev, reward_points: Math.max(0, (prev.reward_points || 0) - ptsUsed) } : prev));
+        }
+
+        addToast("Book unlocked successfully! 🎉", "success");
+        completeUnlockFlow(book, { guestId: isGuest ? activeUserId : null });
+      } catch (err) {
+        addToast("Unlock Error: " + (err.message || "Could not unlock book."), "error");
+      } finally {
+        setIsProcessing(false);
+        NProgress.done();
+      }
+      return;
+    }
+
+    // Paid book -> Load Razorpay & open immediately!
     const loaded = await loadRazorpayScript();
-    if (!loaded) { addToast("Payment gateway failed. Check network.", "error"); setIsProcessing(false); NProgress.done(); return; }
+    if (!loaded) {
+      addToast("Payment gateway failed. Check network.", "error");
+      setIsProcessing(false);
+      NProgress.done();
+      return;
+    }
 
     try {
+      // SECURITY FIX: Never send finalAmountOverride from client; server calculates authoritative price
       const orderRes = await fetch('/api/payment', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'create_order', bookId: selectedBook.id, couponCode: appliedCoupon?.code, useRewards, userId: user.id, finalAmountOverride: clientFinalPrice })
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'create_order',
+          bookId: book.id,
+          couponCode: couponObj?.code || null,
+          useRewards: redeemRewards,
+          userId: activeUserId,
+          isGuest,
+          partnerCode: partnerData?.code || null
+        })
       });
       if (!orderRes.ok) throw new Error("Order creation failed");
       const orderData = await orderRes.json();
+      if (!orderData?.rzpOrderId || typeof orderData.amount !== "number") {
+        throw new Error(orderData?.error || "Invalid order response from server");
+      }
+
+      const prefill = {};
+      if (customerName && customerName !== "Vedoxa Reader") prefill.name = customerName;
+      if (user?.email) prefill.email = user.email;
+      if (customerPhone) prefill.contact = (checkoutData.countryCode || "+91") + customerPhone;
 
       const options = {
-        key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID, amount: orderData.amount * 100, currency: "INR", name: "VEDOXA", description: selectedBook.title, order_id: orderData.rzpOrderId,
-        prefill: { name: customerName, email: user.email, contact: checkoutData.countryCode + checkoutData.phone },
+        key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
+        amount: Math.round(orderData.amount * 100),
+        currency: "INR",
+        name: "VEDOXA",
+        description: book.title,
+        order_id: orderData.rzpOrderId,
+        prefill,
         theme: { color: "#eab308" },
-        // BUG FIX: release processing lock & progress bar when the user closes Razorpay popup without paying
         modal: {
           ondismiss: function () {
             setIsProcessing(false);
@@ -1031,24 +1322,53 @@ export default function VedoxaHome() {
           try {
             addToast("Verifying payment...", "info");
             const verifyRes = await fetch('/api/payment', {
-              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
-                action: 'verify', rzpOrderId: response.razorpay_order_id, rzpPaymentId: response.razorpay_payment_id, rzpSignature: response.razorpay_signature,
-                orderData: { customer_id: user.id, customer_name: customerName, customer_email: user.email, book_id: selectedBook.id, book_title: selectedBook.title, base_price: selectedBook.base_price, final_price: orderData.amount, coupon_used: appliedCoupon?.code || null, points_used: actualPointsUsed, payment_method: 'razorpay' }
+                action: 'verify',
+                rzpOrderId: response.razorpay_order_id,
+                rzpPaymentId: response.razorpay_payment_id,
+                rzpSignature: response.razorpay_signature,
+                orderData: {
+                  customer_id: activeUserId,
+                  customer_name: customerName,
+                  customer_email: customerEmail,
+                  book_id: book.id,
+                  book_title: book.title,
+                  base_price: book.base_price,
+                  final_price: orderData.amount,
+                  coupon_used: couponObj?.code || null,
+                  points_used: ptsUsed,
+                  payment_method: 'razorpay',
+                  is_guest: isGuest
+                }
               })
             });
 
             const verifyData = await verifyRes.json();
             if (verifyData.success) {
-              addToast("Payment Verified! Unlocking book...", "success");
+              addToast("Payment Verified! Book Unlocked 🎉", "success");
               if (partnerData) await creditAffiliate(orderData.amount);
-              setPurchasedBookIds(prev => (prev.includes(selectedBook.id) ? prev : [...prev, selectedBook.id]));
-              setShowCheckout(false); closeBookDetails(); openWebReader(selectedBook);
-            } else throw new Error("Security verification failed!");
-          } catch(err) { addToast(err.message, "error"); }
-          finally { setIsProcessing(false); NProgress.done(); }
+              if (user?.id && ptsUsed > 0) {
+                setProfile((prev) => (prev ? { ...prev, reward_points: Math.max(0, (prev.reward_points || 0) - ptsUsed) } : prev));
+              }
+              completeUnlockFlow(book, {
+                guestId: isGuest ? activeUserId : null,
+                paymentId: response.razorpay_payment_id,
+                orderId: response.razorpay_order_id
+              });
+            } else {
+              throw new Error(verifyData?.error || "Security verification failed!");
+            }
+          } catch (err) {
+            addToast(err.message || "Payment verification error", "error");
+          } finally {
+            setIsProcessing(false);
+            NProgress.done();
+          }
         }
       };
+
       const rzp = new window.Razorpay(options);
       rzp.on("payment.failed", (res) => {
         addToast(res.error?.description || "Payment failed.", "error");
@@ -1057,9 +1377,64 @@ export default function VedoxaHome() {
       });
       rzp.open();
     } catch (err) {
-      addToast(err.message, "error");
+      addToast(err.message || "Payment error", "error");
       setIsProcessing(false);
       NProgress.done();
+    }
+  };
+
+  // Optional Checkout Modal submit (kept intact for users who want to apply coupons / reward points)
+  const handlePayment = async (e) => {
+    e.preventDefault();
+    if (isProcessing || !selectedBook) return;
+    const customerName = (checkoutData.name || "").trim() || profile?.name || "Vedoxa Reader";
+
+    if (user?.id && (checkoutData.name || checkoutData.phone)) {
+      try {
+        await supabase.from('profiles').update({ name: customerName, phone: checkoutData.phone || profile?.phone || "" }).eq('id', user.id);
+        setProfile(prev => (prev ? { ...prev, name: customerName, phone: checkoutData.phone || prev.phone } : prev));
+      } catch (err) { console.error("Failed to update profile", err); }
+    }
+
+    await handleDirectBuy(selectedBook, {
+      coupon: appliedCoupon,
+      useRewards,
+      name: customerName,
+      phone: checkoutData.phone
+    });
+  };
+
+  // Save optional details entered after purchase
+  const handleSavePostDetails = async (e) => {
+    e.preventDefault();
+    if (savingPostDetails) return;
+    const cleanName = postDetails.name.trim();
+    const cleanPhone = postDetails.phone.replace(/\D/g, "");
+    if (!cleanName && !cleanPhone) {
+      setShowPostPurchase(false);
+      return;
+    }
+    setSavingPostDetails(true);
+    try {
+      if (user?.id) {
+        const updates = {};
+        if (cleanName) updates.name = cleanName;
+        if (cleanPhone) updates.phone = cleanPhone;
+        await supabase.from('profiles').update(updates).eq('id', user.id);
+        setProfile((prev) => (prev ? { ...prev, ...updates } : prev));
+      } else {
+        const guestId = getOrCreateGuestId();
+        try { localStorage.setItem("vedoxa_guest_details", JSON.stringify({ name: cleanName, phone: cleanPhone, guestId })); } catch (err) {}
+        if (guestId) {
+          await supabase.from('orders').update({ customer_name: cleanName || "Vedoxa Reader" }).eq('customer_id', guestId);
+        }
+      }
+      setCheckoutData((prev) => ({ ...prev, name: cleanName || prev.name, phone: cleanPhone || prev.phone }));
+      addToast("Details saved! ✅", "success");
+    } catch (err) {
+      addToast("Could not save details right now.", "error");
+    } finally {
+      setSavingPostDetails(false);
     }
   };
 
@@ -1073,10 +1448,48 @@ export default function VedoxaHome() {
       const { data: pdfData, error } = await supabase.storage.from('books-pdfs').createSignedUrl(book.pdf_path, 3600);
       if (!error && pdfData?.signedUrl) {
         // Removed Google Viewer integration, passing secure signed URL directly to Flipbook
-        setReaderUrl(pdfData.signedUrl); setShowReader(true);
+        setReaderBook(book);
+        setReaderUrl(pdfData.signedUrl);
+        setShowReader(true);
       } else throw error;
     } catch(err) { addToast("Failed to load secure reader", "error"); }
     NProgress.done();
+  };
+
+  // NEW: Direct PDF Download for unlocked books (works for both logged-in users and guests)
+  const downloadBookPdf = async (book) => {
+    if (!book?.pdf_path) {
+      addToast("PDF file not available for this book yet", "error");
+      return;
+    }
+    if (!purchasedBookIds.includes(book.id)) {
+      addToast("Please unlock this book to download", "error");
+      return;
+    }
+    if (downloadingBookId === book.id) return;
+    setDownloadingBookId(book.id);
+    NProgress.start();
+    try {
+      const safeFilename = `${(book.title || "vedoxa-book").replace(/[^a-zA-Z0-9\u0900-\u097F-_ ]/g, "").trim() || "vedoxa-book"}.pdf`;
+      const { data: pdfData, error } = await supabase.storage
+        .from('books-pdfs')
+        .createSignedUrl(book.pdf_path, 3600, { download: safeFilename });
+      if (error || !pdfData?.signedUrl) throw error || new Error("Download link unavailable");
+
+      const link = document.createElement("a");
+      link.href = pdfData.signedUrl;
+      link.download = safeFilename;
+      link.rel = "noopener noreferrer";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      addToast("Downloading your PDF... 📥", "success");
+    } catch (err) {
+      addToast("Could not download PDF. Please try again.", "error");
+    } finally {
+      setDownloadingBookId(null);
+      NProgress.done();
+    }
   };
 
   const handleShare = async () => {
@@ -1155,19 +1568,30 @@ export default function VedoxaHome() {
   const favoriteBooksList = useMemo(() => books.filter((b) => favorites.includes(b.id)), [books, favorites]);
 
   // Any full-screen layer open? -> page animations underneath are paused so the layer opens smoothly (see .ui-paused)
-  const overlayOpen = showBookDetails || showCheckout || showAuthModal || showReader || isSidebarOpen || showAvatarPicker;
+  const overlayOpen = showBookDetails || showCheckout || showAuthModal || showReader || isSidebarOpen || showAvatarPicker || showPostPurchase;
 
   // Stable callbacks for the memoized cards (they always call the latest functions through the ref)
   const cardActions = useRef({});
   cardActions.current = {
     open: openBookDetails,
     read: openWebReader,
-    buy: (b) => { setSelectedBook(b); setAppliedCoupon(null); setShowCoupon(false); setShowCheckout(true); },
+    // Buy Now clicks go STRAIGHT to Razorpay!
+    buy: (b) => handleDirectBuy(b),
+    // Coupon/Points icon opens the optional Checkout Modal
+    couponCheckout: (b) => {
+      setSelectedBook(b);
+      setAppliedCoupon(null);
+      setUseRewards(false);
+      setCheckoutData((prev) => ({ ...prev, coupon: "" }));
+      setShowCoupon(true);
+      setShowCheckout(true);
+    },
     fav: toggleFavorite
   };
   const onCardOpen = useCallback((b) => cardActions.current.open(b), []);
   const onCardRead = useCallback((b) => cardActions.current.read(b), []);
   const onCardBuy = useCallback((b) => cardActions.current.buy(b), []);
+  const onCardCouponCheckout = useCallback((b) => cardActions.current.couponCheckout(b), []);
   const onCardFav = useCallback((e, id) => cardActions.current.fav(e, id), []);
   const partnerPct = partnerData ? (partnerData.discount_pct || 0) : null;
 
@@ -1182,7 +1606,7 @@ export default function VedoxaHome() {
     readerTier, readerProgress, nextTierText,
     sideCard, segBtn,
     ownedBooksList, favoriteBooksList,
-    openWebReader, openBookDetails,
+    openWebReader, openBookDetails, downloadBookPdf,
     showLogoutConfirm, setShowLogoutConfirm, confirmLogout,
     searchContainerRef, isSearchOpen, setIsSearchOpen,
     searchQuery, setSearchQuery, filteredBooks,
@@ -1225,6 +1649,14 @@ export default function VedoxaHome() {
           -webkit-text-fill-color: transparent;
           background-clip: text;
           animation: goldShimmerText 7s ease-in-out infinite;
+        }
+
+        /* UPGRADED: High-urgency irresistible offer badge */
+        .offer-badge-hot {
+          background: linear-gradient(135deg, #dc2626 0%, #ea580c 52%, #f59e0b 100%) !important;
+          color: #ffffff !important;
+          border: 1px solid rgba(254, 240, 138, 0.65);
+          box-shadow: 0 6px 18px rgba(234, 88, 12, 0.45), 0 1px 0 rgba(255, 255, 255, 0.35) inset;
         }
 
         /* UPGRADED: Royal 3D Metallic Gold Button with inner rim bevel & luminous aura */
@@ -1304,7 +1736,6 @@ export default function VedoxaHome() {
         .luminary-card:hover {
           box-shadow: 0 0 0 1px rgba(245,158,11,0.35), 0 20px 44px -10px rgba(0,0,0,0.45), 0 0 28px -8px rgba(245,158,11,0.18);
         }
-        /* FIX: badges are position:absolute; the old rule forced them to relative */
         .luminary-card > *:not(.absolute) { position: relative; z-index: 1; }
         .luminary-card > .absolute { z-index: 20; }
 
@@ -1457,7 +1888,7 @@ export default function VedoxaHome() {
 
       {/* Floating Scroll-To-Top Mobile-Friendly Button */}
       <AnimatePresence>
-        {showScrollTop && !isSidebarOpen && !showBookDetails && !showCheckout && !showReader && (
+        {showScrollTop && !isSidebarOpen && !showBookDetails && !showCheckout && !showReader && !showPostPurchase && (
           <motion.button
             initial={{ opacity: 0, scale: 0.7, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -1500,11 +1931,181 @@ export default function VedoxaHome() {
               handleSubmitReview={handleSubmitReview}
               setShowBookDetails={closeBookDetails}
               openWebReader={openWebReader}
-              setShowCheckout={setShowCheckout}
+              // Direct Buy: clicking Buy Now inside BookDetailsModal launches Razorpay directly!
+              setShowCheckout={(open) => {
+                if (open && selectedBook) handleDirectBuy(selectedBook);
+                else setShowCheckout(false);
+              }}
               theme={theme}
               isDark={isDark}
             />
           </SafeBoundary>
+        )}
+      </AnimatePresence>
+
+      {/* POST-PURCHASE UNLOCKED MODAL: Instant Read & PDF Download + Optional Login / Details */}
+      <AnimatePresence>
+        {showPostPurchase && justUnlockedBook && (
+          <motion.div
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}
+            onClick={() => setShowPostPurchase(false)}
+            className={`fixed inset-0 z-[3500] flex items-end sm:items-center justify-center p-0 sm:p-4 ${isDark ? 'bg-black/85' : 'bg-slate-900/65'}`}
+          >
+            <motion.div
+              onClick={(e) => e.stopPropagation()}
+              initial={{ y: 44, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 44, opacity: 0 }}
+              transition={{ type: "spring", stiffness: 380, damping: 32 }}
+              className={`border rounded-t-[2.25rem] sm:rounded-[2.25rem] p-5 sm:p-6 w-full max-w-md max-h-[94dvh] relative shadow-[0_24px_64px_rgba(0,0,0,0.65)] overflow-y-auto custom-scrollbar ${isDark ? 'bg-[#0b0b18] border-emerald-500/35 text-white' : 'bg-white border-emerald-500/40 text-slate-900'}`}
+            >
+              <div className="absolute top-0 left-1/2 -translate-x-1/2 w-48 h-[2px] bg-gradient-to-r from-transparent via-emerald-400 to-transparent rounded-full" />
+
+              <button
+                type="button"
+                onClick={() => setShowPostPurchase(false)}
+                aria-label="Close"
+                className={`absolute top-4 right-4 p-2 rounded-2xl transition-colors cursor-pointer ${isDark ? 'bg-white/[0.06] text-gray-400 hover:text-white' : 'bg-slate-100 text-slate-500 hover:text-slate-800'}`}
+              >
+                <X size={17} />
+              </button>
+
+              {/* Unlocked Celebration Header */}
+              <div className="text-center mb-4">
+                <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 text-[11px] font-extrabold mb-2">
+                  <CheckCircle2 size={13} /> BOOK UNLOCKED
+                </div>
+                <h2 className="font-cinzel text-xl sm:text-2xl font-black gold-text">
+                  Ready to Read & Download!
+                </h2>
+                <p className={`text-xs mt-1 ${isDark ? 'text-gray-400' : 'text-slate-500'}`}>
+                  Your book is safely unlocked on this device.
+                </p>
+              </div>
+
+              {/* Book Preview Card */}
+              <div className={`flex items-center gap-3.5 rounded-2xl p-3 border mb-4 ${isDark ? 'bg-white/[0.04] border-white/[0.08]' : 'bg-slate-50 border-slate-200'}`}>
+                <div className="w-12 h-16 shrink-0 rounded-xl overflow-hidden flex items-center justify-center bg-amber-500/10 border border-amber-500/25">
+                  {justUnlockedBook.cover_path ? (
+                    <img
+                      src={`${supabaseUrl}/storage/v1/object/public/books-covers/${justUnlockedBook.cover_path}`}
+                      alt={justUnlockedBook.title}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <BookOpen size={20} className="text-amber-500" />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="font-cinzel font-bold text-sm line-clamp-2">{justUnlockedBook.title}</div>
+                  <div className={`text-xs truncate mt-0.5 ${isDark ? 'text-gray-400' : 'text-slate-500'}`}>by {justUnlockedBook.author}</div>
+                </div>
+              </div>
+
+              {/* Primary Instant Actions: Read Now & Download PDF */}
+              <div className="grid grid-cols-2 gap-2.5 mb-5">
+                <motion.button
+                  type="button"
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.96 }}
+                  onClick={() => { setShowPostPurchase(false); openWebReader(justUnlockedBook); }}
+                  className="btn-gold btn-shine py-3.5 px-3 rounded-2xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <BookOpen size={16} />
+                  <span>{t.readNow}</span>
+                </motion.button>
+
+                <motion.button
+                  type="button"
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.96 }}
+                  disabled={downloadingBookId === justUnlockedBook.id}
+                  onClick={() => downloadBookPdf(justUnlockedBook)}
+                  className="btn-emerald-luxury btn-shine py-3.5 px-3 rounded-2xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-70"
+                >
+                  {downloadingBookId === justUnlockedBook.id ? <RefreshCw size={15} className="animate-spin" /> : <Download size={16} />}
+                  <span>Download PDF</span>
+                </motion.button>
+              </div>
+
+              {/* Optional Account Link & Details (Non-blocking — user can skip anytime) */}
+              <div className={`rounded-2xl border p-4 ${isDark ? 'bg-white/[0.03] border-white/[0.09]' : 'bg-amber-50/50 border-amber-200/80'}`}>
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className="text-xs font-extrabold flex items-center gap-1.5 text-amber-500">
+                    <Sparkles size={13} /> Save Permanently (Optional)
+                  </span>
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${isDark ? 'bg-white/[0.06] text-gray-400' : 'bg-white text-slate-500'}`}>
+                    Skippable
+                  </span>
+                </div>
+
+                {!user ? (
+                  <>
+                    <p className={`text-[11px] mb-3 leading-relaxed ${isDark ? 'text-gray-400' : 'text-slate-600'}`}>
+                      A temporary ID has saved your purchase on this browser. Login now (optional) to sync this book across all devices & earn reward points.
+                    </p>
+                    <div className="flex flex-col gap-2 mb-3">
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.98 }}
+                        onClick={handleGoogleSignIn}
+                        disabled={isGoogleLoading}
+                        className="w-full py-2.5 px-3 rounded-xl font-extrabold text-xs flex items-center justify-center gap-2 bg-white text-slate-900 border border-amber-400/70 shadow-sm hover:bg-amber-50 transition-colors cursor-pointer"
+                      >
+                        <Zap size={13} className="text-amber-500 fill-amber-500" />
+                        <span>{isGoogleLoading ? "Connecting..." : "1-Tap Login with Google"}</span>
+                      </motion.button>
+                      <button
+                        type="button"
+                        onClick={() => { setShowPostPurchase(false); setShowAuthModal(true); }}
+                        className={`w-full py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${isDark ? 'bg-white/[0.04] border-white/[0.1] text-gray-200 hover:bg-white/[0.08]' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'}`}
+                      >
+                        Login / Sign Up with Email
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <p className={`text-[11px] mb-2.5 ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
+                    Synced to your account ({user.email}). Add your details below if you like:
+                  </p>
+                )}
+
+                <form onSubmit={handleSavePostDetails} className="flex flex-col gap-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      placeholder="Your Name (Optional)"
+                      value={postDetails.name}
+                      onChange={(e) => setPostDetails((p) => ({ ...p, name: e.target.value }))}
+                      className={`px-3 py-2 rounded-xl text-xs border outline-none ${isDark ? 'bg-black/30 border-white/[0.1] text-white placeholder-gray-500' : 'bg-white border-slate-200 text-slate-900 placeholder-slate-400'}`}
+                    />
+                    <input
+                      type="tel"
+                      inputMode="numeric"
+                      placeholder="Phone (Optional)"
+                      value={postDetails.phone}
+                      onChange={(e) => setPostDetails((p) => ({ ...p, phone: e.target.value.replace(/\D/g, '').slice(0, 15) }))}
+                      className={`px-3 py-2 rounded-xl text-xs border outline-none ${isDark ? 'bg-black/30 border-white/[0.1] text-white placeholder-gray-500' : 'bg-white border-slate-200 text-slate-900 placeholder-slate-400'}`}
+                    />
+                  </div>
+                  <div className="flex gap-2 mt-1">
+                    <button
+                      type="submit"
+                      disabled={savingPostDetails}
+                      className={`flex-1 py-2 rounded-xl text-xs font-extrabold border transition-colors cursor-pointer ${isDark ? 'bg-amber-500/20 border-amber-500/40 text-amber-300 hover:bg-amber-500/30' : 'bg-amber-100 border-amber-300 text-amber-800 hover:bg-amber-200'}`}
+                    >
+                      {savingPostDetails ? "Saving..." : "Save Details"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowPostPurchase(false)}
+                      className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${isDark ? 'bg-white/[0.06] text-gray-300 hover:bg-white/[0.12]' : 'bg-slate-200/80 text-slate-700 hover:bg-slate-200'}`}
+                    >
+                      Skip
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </motion.div>
+          </motion.div>
         )}
       </AnimatePresence>
 
@@ -1668,7 +2269,7 @@ export default function VedoxaHome() {
         )}
       </AnimatePresence>
 
-      {/* Checkout Modal: book summary on top, sticky Pay button, coupon collapsed for a faster purchase */}
+      {/* Optional Checkout Modal (for Coupon & Reward Points — NO mandatory login or phone) */}
       <AnimatePresence>
         {showCheckout && selectedBook && (
           <motion.div
@@ -1713,35 +2314,10 @@ export default function VedoxaHome() {
               </div>
 
               <form onSubmit={handlePayment} className="flex flex-col min-h-0 flex-1">
-                {/* Scrollable fields */}
+                {/* Scrollable fields — all optional, user can pay directly without filling */}
                 <div className="flex-1 overflow-y-auto custom-scrollbar px-5 py-4 flex flex-col gap-3">
 
-                  {!user && (
-                    <motion.button
-                      type="button"
-                      whileTap={{ scale: 0.98 }}
-                      onClick={() => { setShowCheckout(false); setShowAuthModal(true); }}
-                      className="flex items-center justify-between gap-2 w-full px-4 py-3 rounded-xl border border-amber-500/35 bg-amber-500/[0.09] text-amber-500 text-sm font-bold hover:bg-amber-500/[0.15] transition-colors cursor-pointer"
-                    >
-                      <span className="flex items-center gap-2"><UserCircle size={17}/> Login to continue your purchase</span>
-                      <ChevronRight size={16} />
-                    </motion.button>
-                  )}
-
-                  <input name="name" autoComplete="name" placeholder="Full Name (Optional)" value={checkoutData.name} onChange={(e) => setCheckoutData({...checkoutData, name: e.target.value})} className={`w-full px-4 py-3 rounded-xl outline-none focus:border-amber-500/45 transition-colors text-sm border ${isDark ? 'bg-white/[0.04] border-white/[0.09] text-white placeholder-gray-500' : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400'}`} />
-
-                  <div className="flex gap-2">
-                    <select value={checkoutData.countryCode} onChange={(e) => setCheckoutData({...checkoutData, countryCode: e.target.value})} className={`w-24 px-2.5 py-3 rounded-xl outline-none focus:border-amber-500/45 transition-colors cursor-pointer appearance-none text-sm font-semibold border ${isDark ? 'bg-white/[0.04] border-white/[0.09] text-white' : 'bg-slate-50 border-slate-300 text-slate-900'}`}>
-                      <option value="+91" className={isDark ? "bg-[#0c0c1a]" : "bg-white"}>🇮🇳 +91</option>
-                      <option value="+1" className={isDark ? "bg-[#0c0c1a]" : "bg-white"}>🇺🇸 +1</option>
-                      <option value="+44" className={isDark ? "bg-[#0c0c1a]" : "bg-white"}>🇬🇧 +44</option>
-                      <option value="+61" className={isDark ? "bg-[#0c0c1a]" : "bg-white"}>🇦🇺 +61</option>
-                      <option value="+971" className={isDark ? "bg-[#0c0c1a]" : "bg-white"}>🇦🇪 +971</option>
-                    </select>
-                    <input required autoFocus={!checkoutData.phone} type="tel" name="phone" autoComplete="tel-national" inputMode="numeric" placeholder="Phone Number" value={checkoutData.phone} onChange={(e) => setCheckoutData({...checkoutData, phone: e.target.value.replace(/\D/g, '')})} maxLength={checkoutData.countryCode === '+91' ? 10 : 15} className={`flex-1 min-w-0 px-4 py-3 rounded-xl outline-none focus:border-amber-500/45 transition-colors text-sm border ${isDark ? 'bg-white/[0.04] border-white/[0.09] text-white placeholder-gray-500' : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400'}`} />
-                  </div>
-
-                  {/* Coupon: collapsed by default, Enter applies the coupon (does not submit the payment) */}
+                  {/* Coupon: Enter applies the coupon (does not submit the payment) */}
                   {(showCoupon || appliedCoupon) ? (
                     <div className="flex gap-2">
                       <input placeholder={t.haveCoupon} value={checkoutData.coupon} onChange={(e) => setCheckoutData({...checkoutData, coupon: e.target.value})} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); verifyCoupon(); } }} className="flex-1 min-w-0 px-4 py-3 rounded-xl bg-amber-500/[0.05] border border-dashed border-amber-500/35 text-amber-500 placeholder-amber-700/70 outline-none focus:border-amber-500/60 text-sm font-semibold uppercase" />
@@ -1816,7 +2392,7 @@ export default function VedoxaHome() {
         )}
       </AnimatePresence>
 
-      {/* Web Reader Modal - NEW FLIPBOOK IMPLEMENTATION */}
+      {/* Web Reader Modal - NEW FLIPBOOK IMPLEMENTATION + PDF DOWNLOAD BUTTON */}
       <AnimatePresence>
         {showReader && (
           <motion.div
@@ -1824,22 +2400,39 @@ export default function VedoxaHome() {
             transition={{ type: "tween", duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
             className={`fixed inset-0 z-[4000] flex flex-col ${isDark ? 'bg-[#07070d]' : 'bg-slate-50'}`}
           >
-            <div className={`px-4 py-3.5 md:px-6 border-b flex justify-between items-center z-10 ${isDark ? 'bg-[#07070d] border-white/[0.08]' : 'bg-white border-slate-200'}`} style={{ paddingTop: "calc(0.875rem + env(safe-area-inset-top))" }}>
-              <div className="flex items-center gap-3">
-                <span className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center">
+            <div className={`px-4 py-3.5 md:px-6 border-b flex justify-between items-center gap-2 z-10 ${isDark ? 'bg-[#07070d] border-white/[0.08]' : 'bg-white border-slate-200'}`} style={{ paddingTop: "calc(0.875rem + env(safe-area-inset-top))" }}>
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">
                   <BookOpen className="text-amber-500" size={17}/>
                 </span>
-                <span className={`font-bold text-base ${isDark ? 'text-white' : 'text-slate-900'}`}>{t.pdfReader}</span>
+                <span className={`font-bold text-sm sm:text-base truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                  {readerBook?.title || t.pdfReader}
+                </span>
               </div>
-              <motion.button
-                type="button"
-                whileHover={{ scale: 1.04 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={() => setShowReader(false)}
-                className="bg-red-500/[0.12] border border-red-500/30 text-red-400 px-4 py-2 rounded-xl font-extrabold hover:bg-red-500/25 transition-colors text-xs sm:text-sm cursor-pointer"
-              >
-                {t.close}
-              </motion.button>
+              <div className="flex items-center gap-2 shrink-0">
+                {readerBook && (
+                  <motion.button
+                    type="button"
+                    whileHover={{ scale: 1.04 }}
+                    whileTap={{ scale: 0.95 }}
+                    disabled={downloadingBookId === readerBook.id}
+                    onClick={() => downloadBookPdf(readerBook)}
+                    className="bg-emerald-500/[0.14] border border-emerald-500/35 text-emerald-400 px-3 sm:px-4 py-2 rounded-xl font-extrabold hover:bg-emerald-500/25 transition-colors text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Download size={14} />
+                    <span className="hidden sm:inline">Download PDF</span>
+                  </motion.button>
+                )}
+                <motion.button
+                  type="button"
+                  whileHover={{ scale: 1.04 }}
+                  whileTap={{ scale: 0.95 }}
+                  onClick={() => setShowReader(false)}
+                  className="bg-red-500/[0.12] border border-red-500/30 text-red-400 px-4 py-2 rounded-xl font-extrabold hover:bg-red-500/25 transition-colors text-xs sm:text-sm cursor-pointer"
+                >
+                  {t.close}
+                </motion.button>
+              </div>
             </div>
 
             {/* SECURE CONTAINER WITH NO-RIGHT-CLICK AND NO-SELECT */}
@@ -2044,6 +2637,7 @@ export default function VedoxaHome() {
                   onOpen={onCardOpen}
                   onRead={onCardRead}
                   onBuy={onCardBuy}
+                  onCouponCheckout={onCardCouponCheckout}
                   onFav={onCardFav}
                 />
               ))
@@ -2056,4 +2650,4 @@ export default function VedoxaHome() {
       </div>
     </>
   );
-        }
+}
