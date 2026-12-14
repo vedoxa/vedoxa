@@ -3,11 +3,12 @@
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  X, Handshake, BookOpen, CheckCircle2, Lock, MessageSquare,
-  Star, Eye, ThumbsUp, ThumbsDown, ArrowLeft, Share2, Edit3, FileText, Tag, Download,
-  Zap, Sparkles, ChevronDown
+  X, Handshake, BookOpen, CheckCircle2, Lock,
+  Star, Eye, ThumbsUp, ThumbsDown, ArrowLeft, Share2, FileText, Tag, Download,
+  Zap, Sparkles, Flame, ShieldCheck, Globe, ChevronDown
 } from "lucide-react";
 import { createClient } from "@supabase/supabase-js";
+import BookReviewsSection from "./BookReviewsSection";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://placeholder.supabase.co";
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "placeholder-key";
@@ -76,12 +77,13 @@ function getBookSlug(book) {
 
 const MODAL_CSS = `
 @keyframes bdm-float { 0%,100% { transform: translate3d(0,0,0); } 50% { transform: translate3d(0,-8px,0); } }
-@keyframes bdm-glow { 0%,100% { opacity: .55; transform: scale(1); } 50% { opacity: 1; transform: scale(1.07); } }
+@keyframes bdm-glow { 0%,100% { opacity: .55; transform: scale(1); } 50% { opacity: 1; transform: scale(1.04); } }
 @keyframes bdm-shine { 0% { transform: translateX(-150%) skewX(-20deg); } 55%,100% { transform: translateX(350%) skewX(-20deg); } }
 .bdm-float { animation: bdm-float 5s ease-in-out infinite; will-change: transform; }
 .bdm-glow { animation: bdm-glow 2.2s ease-in-out infinite; will-change: transform, opacity; }
 .bdm-shine { animation: bdm-shine 3.4s ease-in-out infinite; will-change: transform; }
 .bdm-glass { background: linear-gradient(145deg, rgba(255,255,255,0.055) 0%, rgba(255,255,255,0.018) 100%); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+.bdm-glass-light { background: linear-gradient(145deg, rgba(255,255,255,0.96) 0%, rgba(255,251,235,0.72) 100%); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 .bdm-noscroll { scrollbar-width: none; -ms-overflow-style: none; }
 .bdm-noscroll::-webkit-scrollbar { display: none; }
 @media (prefers-reduced-motion: reduce) {
@@ -89,72 +91,27 @@ const MODAL_CSS = `
 }
 `;
 
-const AVATAR_GRADIENTS = [
-  "from-violet-400 to-fuchsia-500",
-  "from-amber-300 to-orange-500",
-  "from-sky-400 to-indigo-500",
-  "from-emerald-300 to-teal-500",
-  "from-rose-300 to-pink-500",
-];
-
-const getGradient = (name = "") => {
-  let h = 0;
-  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 997;
-  return AVATAR_GRADIENTS[h % AVATAR_GRADIENTS.length];
-};
-
-const MOODS = {
-  1: { emoji: "😞", label: "Poor" },
-  2: { emoji: "😕", label: "Fair" },
-  3: { emoji: "🙂", label: "Good" },
-  4: { emoji: "😄", label: "Great" },
-  5: { emoji: "🤩", label: "Loved it" },
-};
-
-const QUICK_TAGS = ["Well written", "Easy to understand", "Worth the price", "Must read"];
-
-const formatDate = (d) => {
-  if (!d) return "";
-  const x = new Date(d);
-  return isNaN(x.getTime())
-    ? ""
-    : x.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
-};
-
-function Stars({ value, size = 14 }) {
-  return (
-    <div className="flex gap-0.5" aria-label={`${value} out of 5 stars`}>
-      {[1, 2, 3, 4, 5].map((i) => (
-        <Star
-          key={i}
-          size={size}
-          className={i <= value ? "text-amber-400 fill-amber-400" : "text-white/20"}
-        />
-      ))}
-    </div>
-  );
-}
-
-// Glowing buy button - glow uses only transform/opacity so it stays smooth on phones
+// Glowing high-converting buy button (works beautifully in both light & dark modes)
 function GlowBuyButton({ onClick, children, className = "", compact = false }) {
   return (
     <div className={`relative ${className}`}>
       <span
         aria-hidden="true"
-        className="bdm-glow pointer-events-none absolute -inset-1 rounded-2xl bg-gradient-to-r from-violet-500 via-fuchsia-500 to-rose-500 opacity-70 blur-xl"
+        className="bdm-glow pointer-events-none absolute -inset-1 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 opacity-65 blur-lg"
       />
       <button
+        type="button"
         onClick={onClick}
-        className={`relative flex w-full items-center justify-center gap-2 overflow-hidden rounded-2xl bg-gradient-to-r from-violet-500 via-fuchsia-500 to-rose-500 px-6 font-black text-white ring-1 ring-white/30 shadow-lg transition-transform duration-200 hover:-translate-y-0.5 active:scale-[0.97] ${
-          compact ? "py-3.5 text-base" : "py-4 text-lg"
+        className={`relative flex w-full items-center justify-center gap-2 overflow-hidden rounded-2xl bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 px-6 font-black text-white ring-1 ring-white/40 shadow-[0_10px_28px_rgba(234,88,12,0.38)] transition-transform duration-200 hover:-translate-y-0.5 active:scale-[0.97] cursor-pointer ${
+          compact ? "py-3.5 text-sm sm:text-base" : "py-4 text-base sm:text-lg"
         }`}
       >
         <span
           aria-hidden="true"
           className="bdm-shine pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-white/30 blur-md"
         />
-        <Zap size={compact ? 18 : 20} className="relative fill-white" />
-        <span className="relative">{children}</span>
+        <Zap size={compact ? 17 : 20} className="relative fill-white" />
+        <span className="relative tracking-wide">{children}</span>
       </button>
     </div>
   );
@@ -176,36 +133,43 @@ export default function BookDetailsModal({
   setShowBookDetails,
   openWebReader,
   setShowCheckout,
-  theme, // props passed from VedoxaHome
-  isDark // props passed from VedoxaHome
+  theme,
+  isDark
 }) {
+  // Sync Light/Dark mode accurately with homepage
+  const dark = typeof isDark === "boolean" ? isDark : theme !== "light";
+
   // Safe values (no crash if parent sends undefined)
   const safeReviews = Array.isArray(reviews) ? reviews : [];
   const isPurchased = Array.isArray(purchasedBookIds) && purchasedBookIds.includes(selectedBook.id);
 
-  const originalPrice = Number(selectedBook.final_price) || 0;
-  const pDiscount = partnerData ? Math.round(originalPrice * (partnerData.discount_pct / 100)) : 0;
-  const displayPrice = originalPrice - pDiscount;
-  const showDiscount = !!partnerData && !isPurchased;
+  // Pricing & Limited Offer Calculation (supports BOTH regular book discount AND partner discount)
+  const rawFinalPrice = Math.max(0, Number(selectedBook.final_price) || 0);
+  const rawBasePrice = Math.max(rawFinalPrice, Number(selectedBook.base_price) || rawFinalPrice);
+  const hasPartner = !!partnerData && (Number(partnerData.discount_pct) || 0) > 0;
+  const safePartnerPct = hasPartner ? Math.min(100, Math.max(0, Number(partnerData.discount_pct) || 0)) : 0;
+  const partnerDiscount = hasPartner ? Math.round(rawFinalPrice * (safePartnerPct / 100)) : 0;
+  const displayPrice = Math.max(0, rawFinalPrice - partnerDiscount);
+
+  const strikePrice = rawBasePrice > displayPrice ? rawBasePrice : (rawFinalPrice > displayPrice ? rawFinalPrice : null);
+  const savingsAmount = strikePrice ? Math.max(0, strikePrice - displayPrice) : 0;
+  const effectivePct = strikePrice && strikePrice > 0
+    ? Math.round((savingsAmount / strikePrice) * 100)
+    : (Number(selectedBook.discount) || 0);
+  const hasActiveOffer = !isPurchased && savingsAmount > 0 && effectivePct > 0;
 
   // Social Stats State
   const [stats, setStats] = useState({ views: selectedBook.views || 0, likes: selectedBook.likes || 0 });
   const [userInteraction, setUserInteraction] = useState(null);
   const [isUpdatingStat, setIsUpdatingStat] = useState(false);
 
-  // State for limiting visible reviews
-  const [visibleReviewsCount, setVisibleReviewsCount] = useState(4);
-
   // Advanced States
-  const [userRating, setUserRating] = useState(userExistingReview?.rating || 5);
-  const [helpfulVotes, setHelpfulVotes] = useState({});
   const [isPhotoFullScreen, setIsPhotoFullScreen] = useState(false);
   const [suggestedBooks, setSuggestedBooks] = useState([]);
 
-  // New UI-only states
-  const [ratingFilter, setRatingFilter] = useState("all");
-  const [expandedReviews, setExpandedReviews] = useState({});
+  // UI-only states
   const [descExpanded, setDescExpanded] = useState(false);
+  const [tagsExpanded, setTagsExpanded] = useState(false);
   const [coverError, setCoverError] = useState(false);
   const [showStickyBuy, setShowStickyBuy] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
@@ -237,10 +201,8 @@ export default function BookDetailsModal({
     if (scrollContainerRef.current) {
       scrollContainerRef.current.scrollTop = 0;
     }
-    setVisibleReviewsCount(4);
-    setRatingFilter("all");
-    setExpandedReviews({});
     setDescExpanded(false);
+    setTagsExpanded(false);
     setCoverError(false);
     setSamplePage(0);
     setShareCopied(false);
@@ -256,10 +218,6 @@ export default function BookDetailsModal({
       }
     }
   }, [selectedBook.id]);
-
-  useEffect(() => {
-    setUserRating(userExistingReview?.rating || 5);
-  }, [userExistingReview]);
 
   useEffect(() => {
     let cancelled = false;
@@ -303,7 +261,7 @@ export default function BookDetailsModal({
       alreadyViewed = !!sessionStorage.getItem(viewKey);
       if (!alreadyViewed) sessionStorage.setItem(viewKey, "true");
     } catch (e) {
-      alreadyViewed = true; // storage blocked -> don't spam the DB
+      alreadyViewed = true;
     }
 
     if (!alreadyViewed) {
@@ -439,43 +397,16 @@ export default function BookDetailsModal({
     }
   };
 
-  // ===== Rating calculations =====
+  // Quick rating summary for top pill
   const totalReviewsCount = safeReviews.length;
-  const ratingStats = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
-  let totalStars = 0;
-
-  safeReviews.forEach((r) => {
-    const rStar = r.rating || 5;
-    ratingStats[rStar] = (ratingStats[rStar] || 0) + 1;
-    totalStars += rStar;
-  });
-  const avgNum = totalReviewsCount > 0 ? totalStars / totalReviewsCount : 0;
+  const avgNum =
+    totalReviewsCount > 0
+      ? safeReviews.reduce((sum, r) => sum + (Number(r.rating) || 5), 0) / totalReviewsCount
+      : 0;
   const avgRating = avgNum.toFixed(1);
-
-  const sentiment =
-    avgNum >= 4.5 ? "Readers absolutely love this book"
-    : avgNum >= 4 ? "Highly rated by readers"
-    : avgNum >= 3 ? "Readers find this book good"
-    : "Readers have mixed feelings";
-
-  const filteredReviews =
-    ratingFilter === "all" ? safeReviews : safeReviews.filter((r) => (r.rating || 5) === ratingFilter);
-
-  const applyFilter = (f) => {
-    setRatingFilter(f);
-    setVisibleReviewsCount(4);
-  };
 
   const scrollToReviews = () => {
     if (reviewsRef.current) reviewsRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
-
-  const mood = MOODS[userRating] || MOODS[5];
-
-  const addQuickTag = (tag) => {
-    const base = (newReviewText || "").trim();
-    if (base.toLowerCase().includes(tag.toLowerCase())) return;
-    setNewReviewText(base ? `${base}. ${tag}` : tag);
   };
 
   // ===== PDF DOWNLOAD LOGIC =====
@@ -490,7 +421,6 @@ export default function BookDetailsModal({
 
       setIsDownloading(true);
 
-      // Sirf invalid filename characters hatao (Hindi/Unicode titles safe rahenge)
       const cleanName = (selectedBook.title || "").replace(/[\\/:*?"<>|]/g, "_").trim() || "Vedoxa_Book";
       const fileName = `${cleanName}.pdf`;
 
@@ -507,10 +437,9 @@ export default function BookDetailsModal({
       const a = document.createElement("a");
       a.style.display = "none";
       a.href = data.signedUrl;
-
+      a.download = fileName;
       document.body.appendChild(a);
       a.click();
-
       document.body.removeChild(a);
     } catch (error) {
       console.error("Download failed:", error);
@@ -524,15 +453,23 @@ export default function BookDetailsModal({
     ? `${supabaseUrl}/storage/v1/object/public/books-covers/${selectedBook.cover_path}`
     : null;
 
-  const tagList = selectedBook.tags
-    ? (Array.isArray(selectedBook.tags) ? selectedBook.tags : String(selectedBook.tags).split(","))
+  // Smart Tag Normalization (fixes giant SEO keyword capsule from screenshot!)
+  const rawTags = selectedBook.tags
+    ? (Array.isArray(selectedBook.tags) ? selectedBook.tags : String(selectedBook.tags).split(/[,|•\n]+/))
         .map((tg) => String(tg).trim())
         .filter(Boolean)
     : [];
+  const shortTags = rawTags.filter((tg) => tg.length <= 36);
+  const longTopicNotes = rawTags.filter((tg) => tg.length > 36);
 
   const description =
     selectedBook.description || "Immerse yourself in this profound work. Verified and 100% original content.";
   const descIsLong = description.length > 180;
+
+  // Theme helper classes
+  const glassPill = dark
+    ? "bdm-glass border-white/12 text-white"
+    : "bdm-glass-light border-slate-200/90 text-slate-800 shadow-[0_6px_20px_rgba(15,23,42,0.06)]";
 
   return (
     <>
@@ -547,9 +484,10 @@ export default function BookDetailsModal({
             onClick={() => setShowSampleReader(false)}
           >
             <button
+              type="button"
               onClick={() => setShowSampleReader(false)}
               aria-label="Close sample"
-              className="absolute right-4 top-4 z-50 rounded-full bg-white/10 p-3 text-white transition-all hover:bg-white/20"
+              className="absolute right-4 top-4 z-50 rounded-full bg-white/10 p-3 text-white transition-all hover:bg-white/20 cursor-pointer"
               style={{ top: "calc(env(safe-area-inset-top, 0px) + 1rem)" }}
             >
               <X size={22} />
@@ -557,7 +495,7 @@ export default function BookDetailsModal({
 
             <div
               onClick={(e) => e.stopPropagation()}
-              className="relative flex h-[80vh] w-full max-w-lg flex-col overflow-hidden rounded-l-lg rounded-r-3xl bg-[#fbf7ef] shadow-[0_20px_80px_rgba(139,92,246,0.25)] md:h-[85vh]"
+              className="relative flex h-[80vh] w-full max-w-lg flex-col overflow-hidden rounded-l-lg rounded-r-3xl bg-[#fbf7ef] shadow-[0_20px_80px_rgba(212,146,26,0.28)] md:h-[85vh]"
               style={{ perspective: "2000px" }}
             >
               <div className="pointer-events-none absolute bottom-0 left-0 top-0 z-20 w-8 bg-gradient-to-r from-black/20 via-black/5 to-transparent" />
@@ -602,11 +540,11 @@ export default function BookDetailsModal({
                   )}
                   {samplePage === 3 && (
                     <div className="flex flex-1 flex-col items-center justify-center text-center">
-                      <div className="mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-gray-200 shadow-inner">
-                        <Lock size={36} className="text-gray-500" />
+                      <div className="mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-amber-100 shadow-inner">
+                        <Lock size={36} className="text-amber-600" />
                       </div>
                       <h3 className="mb-4 text-2xl font-black text-black">End of free sample</h3>
-                      <p className="mb-8 max-w-xs text-gray-600">You've reached the end of this preview. Purchase the book now to unlock the full experience instantly.</p>
+                      <p className="mb-8 max-w-xs text-gray-600">You&apos;ve reached the end of this preview. Unlock the full book now for instant reading & PDF download.</p>
                       <GlowBuyButton
                         className="w-full max-w-xs"
                         onClick={() => {
@@ -614,7 +552,7 @@ export default function BookDetailsModal({
                           setShowCheckout(true);
                         }}
                       >
-                        Buy Now
+                        {displayPrice === 0 ? "Unlock Free" : `Unlock Full Book • ₹${displayPrice}`}
                       </GlowBuyButton>
                     </div>
                   )}
@@ -627,18 +565,20 @@ export default function BookDetailsModal({
 
               <div className="pointer-events-none absolute bottom-3 left-4 right-4 z-30 flex justify-between">
                 <button
+                  type="button"
                   onClick={() => setSamplePage((prev) => Math.max(0, prev - 1))}
                   disabled={samplePage === 0}
                   aria-label="Previous page"
-                  className={`pointer-events-auto rounded-full border border-gray-200 bg-white p-3 text-gray-800 shadow-lg transition-all ${samplePage === 0 ? "opacity-0" : "hover:scale-110 hover:bg-gray-50"}`}
+                  className={`pointer-events-auto rounded-full border border-gray-200 bg-white p-3 text-gray-800 shadow-lg transition-all cursor-pointer ${samplePage === 0 ? "opacity-0" : "hover:scale-110 hover:bg-gray-50"}`}
                 >
                   <ArrowLeft size={20} />
                 </button>
                 <button
+                  type="button"
                   onClick={() => setSamplePage((prev) => Math.min(maxSamplePages, prev + 1))}
                   disabled={samplePage === maxSamplePages}
                   aria-label="Next page"
-                  className={`pointer-events-auto rounded-full border border-gray-200 bg-white p-3 text-gray-800 shadow-lg transition-all ${samplePage === maxSamplePages ? "opacity-0" : "hover:scale-110 hover:bg-gray-50"}`}
+                  className={`pointer-events-auto rounded-full border border-gray-200 bg-white p-3 text-gray-800 shadow-lg transition-all cursor-pointer ${samplePage === maxSamplePages ? "opacity-0" : "hover:scale-110 hover:bg-gray-50"}`}
                 >
                   <ArrowLeft size={20} className="rotate-180" />
                 </button>
@@ -657,8 +597,9 @@ export default function BookDetailsModal({
             onClick={() => setIsPhotoFullScreen(false)}
           >
             <button
+              type="button"
               aria-label="Close photo"
-              className="absolute right-4 rounded-full bg-white/10 p-3 text-white transition-all hover:bg-white/20"
+              className="absolute right-4 rounded-full bg-white/10 p-3 text-white transition-all hover:bg-white/20 cursor-pointer"
               style={{ top: "calc(env(safe-area-inset-top, 0px) + 1rem)" }}
             >
               <X size={22} />
@@ -666,21 +607,23 @@ export default function BookDetailsModal({
             <img
               src={coverUrl}
               alt={selectedBook.title}
-              className="max-h-[90vh] max-w-full cursor-default rounded-2xl object-contain shadow-[0_0_60px_rgba(139,92,246,0.35)]"
+              className="max-h-[90vh] max-w-full cursor-default rounded-2xl object-contain shadow-[0_0_60px_rgba(245,158,11,0.35)]"
               onClick={(e) => e.stopPropagation()}
             />
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* ================= MAIN MODAL ================= */}
+      {/* ================= MAIN MODAL (Full Light & Dark Mode) ================= */}
       <motion.div
         key="book-details-modal"
         initial={{ opacity: 0, scale: 0.98 }}
         animate={{ opacity: 1, scale: 1 }}
         exit={{ opacity: 0, scale: 0.98 }}
-        transition={{ duration: 0.15, ease: "easeOut" }}
-        className="fixed inset-0 z-[800] bg-[#0a0913]"
+        transition={{ duration: 0.16, ease: "easeOut" }}
+        className={`fixed inset-0 z-[800] transition-colors duration-300 ${
+          dark ? "bg-[#080811] text-white" : "bg-[#f8fafc] text-slate-900"
+        }`}
       >
         <div
           ref={scrollContainerRef}
@@ -689,22 +632,24 @@ export default function BookDetailsModal({
         >
           <div className="relative flex min-h-full flex-col">
 
-            {/* Soft ambient light (static gradient = zero lag) */}
+            {/* Soft ambient light (adapts to dark & light mode) */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-0 h-[620px]"
+              className="pointer-events-none absolute inset-x-0 top-0 h-[560px]"
               style={{
-                backgroundImage:
-                  "radial-gradient(65% 60% at 18% 0%, rgba(139,92,246,0.20), transparent), radial-gradient(55% 50% at 88% 6%, rgba(245,158,11,0.10), transparent), radial-gradient(50% 45% at 50% 12%, rgba(236,72,153,0.08), transparent)",
+                backgroundImage: dark
+                  ? "radial-gradient(65% 60% at 18% 0%, rgba(245,158,11,0.16), transparent), radial-gradient(55% 50% at 88% 6%, rgba(139,92,246,0.16), transparent), radial-gradient(50% 45% at 50% 12%, rgba(236,72,153,0.07), transparent)"
+                  : "radial-gradient(65% 58% at 18% 0%, rgba(251,191,36,0.22), transparent), radial-gradient(55% 50% at 88% 6%, rgba(249,115,22,0.10), transparent), radial-gradient(50% 45% at 50% 12%, rgba(99,102,241,0.06), transparent)",
               }}
             />
 
             {/* Floating top buttons (stay visible while scrolling) */}
             <div className="sticky top-0 z-[900] h-0 shrink-0">
               <button
+                type="button"
                 onClick={() => setShowBookDetails(false)}
                 aria-label="Go back"
-                className="bdm-glass absolute left-4 flex items-center justify-center rounded-full border border-white/12 p-2.5 text-white shadow-[0_8px_30px_rgba(0,0,0,0.45)] transition-all duration-200 hover:scale-105 hover:border-white/25 hover:bg-white/15 active:scale-95 md:left-8"
+                className={`absolute left-4 flex items-center justify-center rounded-full border p-2.5 transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer md:left-8 ${glassPill}`}
                 style={{ top: "calc(env(safe-area-inset-top, 0px) + 1rem)" }}
               >
                 <ArrowLeft size={20} />
@@ -721,7 +666,11 @@ export default function BookDetailsModal({
                       animate={{ opacity: 1, x: 0, scale: 1 }}
                       exit={{ opacity: 0, x: 8, scale: 0.9 }}
                       transition={{ duration: 0.2 }}
-                      className="bdm-glass rounded-full border border-amber-400/35 px-3.5 py-1.5 text-xs font-bold text-amber-200 shadow-lg"
+                      className={`rounded-full border px-3.5 py-1.5 text-xs font-bold shadow-lg ${
+                        dark
+                          ? "bdm-glass border-amber-400/35 text-amber-200"
+                          : "bg-amber-50 border-amber-300 text-amber-800"
+                      }`}
                     >
                       Book link copied! ✨
                     </motion.div>
@@ -729,10 +678,11 @@ export default function BookDetailsModal({
                 </AnimatePresence>
 
                 <button
+                  type="button"
                   onClick={handleShareBook}
                   aria-label="Share this book"
                   title="Share this book"
-                  className="bdm-glass flex items-center justify-center rounded-full border border-white/12 p-2.5 text-white shadow-[0_8px_30px_rgba(0,0,0,0.45)] transition-all duration-200 hover:scale-105 hover:border-amber-400/50 hover:text-amber-300 active:scale-95"
+                  className={`flex items-center justify-center rounded-full border p-2.5 transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer ${glassPill} ${dark ? "hover:border-amber-400/50 hover:text-amber-300" : "hover:border-amber-500 hover:text-amber-600"}`}
                 >
                   <Share2 size={18} />
                 </button>
@@ -741,25 +691,35 @@ export default function BookDetailsModal({
 
             <div className="relative flex w-full flex-1 flex-col md:flex-row">
 
-              {/* ============ LEFT: BOOK INFO ============ */}
-              <div className="relative flex w-full shrink-0 flex-col justify-center border-b border-white/[0.06] px-5 pb-10 pt-20 md:w-1/2 md:border-b-0 md:border-r md:p-14 md:pt-16">
+              {/* ============ LEFT: BOOK INFO & HIGH-CONVERSION BUY CARD ============ */}
+              <div className={`relative flex w-full shrink-0 flex-col justify-center border-b px-5 pb-10 pt-20 md:w-1/2 md:border-b-0 md:border-r md:p-14 md:pt-16 ${dark ? "border-white/[0.06]" : "border-slate-200/80"}`}>
 
-                {showDiscount && (
-                  <div className="mx-auto mb-5 flex w-fit items-center gap-2 rounded-full border border-sky-400/30 bg-sky-400/10 px-4 py-2 text-sm font-bold text-sky-200 shadow-sm md:mx-0">
-                    <Handshake size={16} /> Partner code active (-{partnerData.discount_pct}%)
+                {hasPartner && !isPurchased && (
+                  <div className={`mx-auto mb-5 flex w-fit items-center gap-2 rounded-full border px-4 py-1.5 text-xs sm:text-sm font-bold shadow-sm md:mx-0 ${dark ? "border-sky-400/35 bg-sky-400/12 text-sky-200" : "border-sky-300 bg-sky-50 text-sky-700"}`}>
+                    <Handshake size={16} /> Partner Offer Active (-{safePartnerPct}%)
                   </div>
                 )}
 
-                {/* Cover with soft pedestal frame */}
+                {/* Cover with luxury pedestal frame + floating discount pill */}
                 <div
-                  className="group relative mx-auto mb-7 w-44 cursor-pointer sm:w-52 md:w-60"
+                  className="group relative mx-auto mb-6 w-44 cursor-pointer sm:w-52 md:w-60"
                   onClick={() => coverUrl && !coverError && setIsPhotoFullScreen(true)}
                   title="Tap to view full screen"
                 >
-                  <div className="absolute -inset-6 rounded-[2.75rem] bg-gradient-to-br from-violet-500/25 via-fuchsia-500/10 to-amber-400/20 blur-2xl transition-opacity duration-300 group-hover:opacity-95" />
+                  <div className={`absolute -inset-6 rounded-[2.75rem] blur-2xl transition-opacity duration-300 group-hover:opacity-100 ${dark ? "bg-gradient-to-br from-amber-500/25 via-orange-500/12 to-violet-500/20 opacity-80" : "bg-gradient-to-br from-amber-400/35 via-orange-300/20 to-amber-200/30 opacity-85"}`} />
                   <div className="bdm-float relative">
-                    <div className="rounded-2xl bg-gradient-to-b from-white/[0.08] to-white/[0.02] p-1.5 shadow-[0_24px_60px_rgba(0,0,0,0.65)] ring-1 ring-white/15 transition-all duration-300 group-hover:ring-amber-400/45 group-hover:shadow-[0_24px_65px_rgba(251,191,36,0.18)]">
-                      <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl bg-[#12101e]">
+                    {hasActiveOffer && (
+                      <div className="absolute -top-3 -right-3 z-20 flex items-center gap-1 rounded-full bg-gradient-to-r from-red-600 via-orange-500 to-amber-500 px-3 py-1 text-[11px] font-black text-white shadow-[0_6px_18px_rgba(234,88,12,0.45)] ring-2 ring-white/40">
+                        <Flame size={12} className="fill-yellow-200 text-yellow-200 animate-pulse" />
+                        <span>{effectivePct}% OFF</span>
+                      </div>
+                    )}
+                    <div className={`rounded-2xl p-1.5 transition-all duration-300 ${
+                      dark
+                        ? "bg-gradient-to-b from-white/[0.1] to-white/[0.02] shadow-[0_24px_60px_rgba(0,0,0,0.65)] ring-1 ring-white/15 group-hover:ring-amber-400/50"
+                        : "bg-white shadow-[0_22px_50px_rgba(15,23,42,0.16)] ring-1 ring-amber-300/60 group-hover:ring-amber-500"
+                    }`}>
+                      <div className={`relative aspect-[2/3] w-full overflow-hidden rounded-xl ${dark ? "bg-[#12101e]" : "bg-amber-50/60"}`}>
                         {coverUrl && !coverError ? (
                           <img
                             src={coverUrl}
@@ -769,8 +729,8 @@ export default function BookDetailsModal({
                             className="h-full w-full object-contain transition-transform duration-500 group-hover:scale-[1.03]"
                           />
                         ) : (
-                          <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-violet-500/15 to-amber-400/10">
-                            <BookOpen size={56} className="text-amber-400/80" />
+                          <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-amber-500/15 to-orange-400/10">
+                            <BookOpen size={56} className="text-amber-500/80" />
                           </div>
                         )}
                       </div>
@@ -779,447 +739,349 @@ export default function BookDetailsModal({
                 </div>
 
                 {/* Views / likes */}
-                <div className="bdm-glass mx-auto mb-7 flex w-fit items-center gap-1 rounded-full border border-white/12 p-1.5 text-sm font-bold text-gray-300 shadow-[0_10px_30px_rgba(0,0,0,0.3)]">
-                  <div className="flex items-center gap-2 px-3.5 py-1.5 text-sky-300">
-                    <Eye size={17} /> {stats.views}
+                <div className={`mx-auto mb-6 flex w-fit items-center gap-1 rounded-full border p-1.5 text-sm font-bold ${glassPill}`}>
+                  <div className={`flex items-center gap-1.5 px-3.5 py-1 ${dark ? "text-sky-300" : "text-sky-600"}`}>
+                    <Eye size={16} /> {stats.views}
                   </div>
-                  <div className="h-4 w-px bg-white/15" />
+                  <div className={`h-4 w-px ${dark ? "bg-white/15" : "bg-slate-200"}`} />
                   <button
+                    type="button"
                     onClick={() => handleInteraction("like")}
                     aria-label="Like this book"
-                    className={`flex items-center gap-2 rounded-full px-3.5 py-1.5 transition active:scale-95 ${userInteraction === "like" ? "bg-amber-400/15 text-amber-300" : "hover:bg-white/10 hover:text-white"}`}
+                    className={`flex items-center gap-1.5 rounded-full px-3.5 py-1 transition active:scale-95 cursor-pointer ${
+                      userInteraction === "like"
+                        ? dark ? "bg-amber-400/15 text-amber-300" : "bg-amber-100 text-amber-700"
+                        : dark ? "hover:bg-white/10 hover:text-white" : "hover:bg-slate-100 text-slate-700"
+                    }`}
                   >
-                    <ThumbsUp size={17} className={userInteraction === "like" ? "fill-current" : ""} /> {stats.likes}
+                    <ThumbsUp size={16} className={userInteraction === "like" ? "fill-current" : ""} /> {stats.likes}
                   </button>
                   <button
+                    type="button"
                     onClick={() => handleInteraction("dislike")}
                     aria-label="Dislike this book"
-                    className={`flex items-center rounded-full px-3.5 py-1.5 transition active:scale-95 ${userInteraction === "dislike" ? "bg-rose-500/15 text-rose-300" : "hover:bg-white/10 hover:text-white"}`}
+                    className={`flex items-center rounded-full px-3 py-1 transition active:scale-95 cursor-pointer ${
+                      userInteraction === "dislike"
+                        ? dark ? "bg-rose-500/15 text-rose-300" : "bg-rose-100 text-rose-600"
+                        : dark ? "hover:bg-white/10 hover:text-white" : "hover:bg-slate-100 text-slate-600"
+                    }`}
                   >
-                    <ThumbsDown size={17} className={userInteraction === "dislike" ? "fill-current" : ""} />
+                    <ThumbsDown size={16} className={userInteraction === "dislike" ? "fill-current" : ""} />
                   </button>
                 </div>
 
                 {/* Title + author */}
-                <h1 className="font-cinzel mb-3 text-center text-3xl font-black leading-tight tracking-tight text-white md:text-left md:text-5xl">
+                <h1 className={`font-cinzel mb-2.5 text-center text-3xl font-black leading-tight tracking-tight md:text-left md:text-5xl ${dark ? "text-white" : "text-slate-900"}`}>
                   {selectedBook.title}
                 </h1>
-                <p className="mb-4 text-center text-lg font-medium text-amber-300/95 md:text-left md:text-xl">
+                <p className={`mb-4 text-center text-base sm:text-lg font-bold md:text-left md:text-xl ${dark ? "text-amber-300/95" : "text-amber-700"}`}>
                   by {selectedBook.author}
                 </p>
 
                 {/* Quick rating link */}
                 {totalReviewsCount > 0 && (
                   <button
+                    type="button"
                     onClick={scrollToReviews}
-                    className="bdm-glass mx-auto mb-5 flex w-fit items-center gap-2 rounded-full border border-white/10 px-3.5 py-1.5 text-sm text-gray-300 transition hover:border-amber-400/30 hover:bg-white/10 md:mx-0"
+                    className={`mx-auto mb-5 flex w-fit items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm transition cursor-pointer md:mx-0 ${glassPill} ${dark ? "hover:border-amber-400/35" : "hover:border-amber-400"}`}
                   >
                     <Star size={15} className="fill-amber-400 text-amber-400" />
-                    <span className="font-bold text-white">{avgRating}</span>
-                    <span className="text-gray-400">({totalReviewsCount} reviews)</span>
+                    <span className="font-extrabold">{avgRating}</span>
+                    <span className={dark ? "text-gray-400" : "text-slate-500"}>({totalReviewsCount} reviews)</span>
                   </button>
                 )}
 
                 {/* Description */}
-                <div className="mb-6 text-center md:text-left">
-                  <p className={`text-sm leading-relaxed text-gray-300/90 md:text-base ${!descExpanded && descIsLong ? "line-clamp-4" : ""}`}>
+                <div className="mb-5 text-center md:text-left">
+                  <p className={`text-sm leading-relaxed md:text-base ${dark ? "text-gray-300/90" : "text-slate-600"} ${!descExpanded && descIsLong ? "line-clamp-4" : ""}`}>
                     {description}
                   </p>
                   {descIsLong && (
                     <button
+                      type="button"
                       onClick={() => setDescExpanded((v) => !v)}
-                      className="mt-1.5 text-sm font-bold text-amber-300 transition hover:text-amber-200"
+                      className={`mt-1.5 text-sm font-extrabold transition cursor-pointer ${dark ? "text-amber-300 hover:text-amber-200" : "text-amber-600 hover:text-amber-700"}`}
                     >
                       {descExpanded ? "Show less" : "Read more"}
                     </button>
                   )}
                 </div>
 
-                {/* Meta chips */}
-                {(selectedBook.pages || tagList.length > 0) && (
-                  <div className="mb-8 flex flex-wrap items-center justify-center gap-2.5 md:justify-start">
+                {/* IMPROVED BOOK META & TOPICS SECTION (Fixes the giant pill from screenshot!) */}
+                <div className="mb-7 flex flex-col gap-3">
+                  {/* Compact Stat Strip */}
+                  <div className="flex flex-wrap items-center justify-center gap-2 md:justify-start">
                     {selectedBook.pages && (
-                      <div className="bdm-glass flex items-center gap-1.5 rounded-full border border-white/10 px-3.5 py-1.5 text-xs font-bold text-gray-200">
-                        <FileText size={14} className="text-amber-400" /> {selectedBook.pages} Pages
+                      <div className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold ${dark ? "bg-white/[0.04] border-white/10 text-gray-200" : "bg-white border-slate-200 text-slate-700 shadow-sm"}`}>
+                        <FileText size={14} className="text-amber-500" /> {selectedBook.pages} Pages
                       </div>
                     )}
-                    {tagList.length > 0 && (
-                      <div className="flex flex-wrap items-center justify-center gap-2 md:justify-start">
-                        <Tag size={14} className="text-amber-400" />
-                        {tagList.map((tag, idx) => (
-                          <span
-                            key={idx}
-                            className="bdm-glass rounded-full border border-white/10 px-3 py-1.5 text-[11px] font-bold text-gray-200"
-                          >
-                            {tag}
-                          </span>
-                        ))}
+                    {selectedBook.language && (
+                      <div className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold ${dark ? "bg-white/[0.04] border-white/10 text-gray-200" : "bg-white border-slate-200 text-slate-700 shadow-sm"}`}>
+                        <Globe size={14} className="text-sky-500" /> {selectedBook.language}
                       </div>
                     )}
+                    <div className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold ${dark ? "bg-emerald-500/10 border-emerald-400/25 text-emerald-300" : "bg-emerald-50 border-emerald-200 text-emerald-700"}`}>
+                      <ShieldCheck size={14} className="text-emerald-500" /> 100% Original PDF
+                    </div>
                   </div>
-                )}
 
-                {/* PRICE AND ACTION BUTTONS */}
-                <div className="bdm-glass mt-auto rounded-3xl border border-white/12 p-5 shadow-[0_20px_50px_rgba(0,0,0,0.4)] md:p-6">
-                  <div className="mb-5 flex items-end justify-between gap-3">
-                    <div>
-                      <span className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-400">
-                        Total price
+                  {/* Clean Short Tag Chips */}
+                  {shortTags.length > 0 && (
+                    <div className="flex flex-wrap items-center justify-center gap-1.5 md:justify-start">
+                      <span className={`inline-flex items-center gap-1 text-[11px] font-bold mr-1 ${dark ? "text-amber-400/90" : "text-amber-700"}`}>
+                        <Tag size={12} /> Topics:
                       </span>
-                      <div className="flex items-baseline gap-2.5">
-                        <span className="text-4xl font-black tracking-tight text-white">₹{displayPrice}</span>
-                        {showDiscount && (
-                          <span className="text-base text-gray-500 line-through">₹{originalPrice}</span>
+                      {(tagsExpanded ? shortTags : shortTags.slice(0, 6)).map((tag, idx) => (
+                        <span
+                          key={idx}
+                          className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
+                            dark
+                              ? "border-white/10 bg-white/[0.04] text-gray-300"
+                              : "border-slate-200 bg-white text-slate-600"
+                          }`}
+                        >
+                          #{tag}
+                        </span>
+                      ))}
+                      {shortTags.length > 6 && (
+                        <button
+                          type="button"
+                          onClick={() => setTagsExpanded((v) => !v)}
+                          className={`text-[11px] font-bold px-2 py-1 cursor-pointer ${dark ? "text-amber-300" : "text-amber-600"}`}
+                        >
+                          {tagsExpanded ? "Less" : `+${shortTags.length - 6} more`}
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Clean Collapsible Card for Long SEO / Topic Descriptions */}
+                  {longTopicNotes.length > 0 && (
+                    <div className={`rounded-2xl border p-3.5 text-left transition-colors ${
+                      dark
+                        ? "border-white/[0.08] bg-white/[0.03]"
+                        : "border-slate-200/90 bg-white shadow-sm"
+                    }`}>
+                      <button
+                        type="button"
+                        onClick={() => setTagsExpanded((v) => !v)}
+                        className="flex w-full items-center justify-between gap-2 text-xs font-extrabold cursor-pointer"
+                      >
+                        <span className={`flex items-center gap-1.5 ${dark ? "text-amber-300" : "text-amber-700"}`}>
+                          <Tag size={13} /> Key Topics Covered
+                        </span>
+                        <ChevronDown size={15} className={`transition-transform duration-200 ${tagsExpanded ? "rotate-180" : ""} ${dark ? "text-gray-400" : "text-slate-500"}`} />
+                      </button>
+                      <p className={`mt-2 text-xs leading-relaxed ${dark ? "text-gray-400" : "text-slate-600"} ${!tagsExpanded ? "line-clamp-2" : ""}`}>
+                        {longTopicNotes.join(" • ")}
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {/* UPGRADED HIGH-CONVERSION OFFER & ACTION CARD */}
+                <div className={`mt-auto overflow-hidden rounded-3xl border shadow-xl ${
+                  dark
+                    ? "bdm-glass border-amber-400/25 shadow-[0_22px_55px_rgba(0,0,0,0.5)]"
+                    : "bg-white border-amber-300/80 shadow-[0_18px_45px_rgba(212,146,26,0.14)]"
+                }`}>
+                  {/* Top Urgent Offer Ribbon */}
+                  {hasActiveOffer && (
+                    <div className="flex items-center justify-between gap-2 bg-gradient-to-r from-red-600 via-orange-500 to-amber-500 px-4 py-2 text-white">
+                      <span className="flex items-center gap-1.5 text-[11px] sm:text-xs font-black uppercase tracking-wider">
+                        <Flame size={14} className="fill-yellow-200 text-yellow-200 animate-pulse" />
+                        Limited Time Deal • {effectivePct}% OFF
+                      </span>
+                      <span className="rounded-full bg-black/25 px-2.5 py-0.5 text-[11px] font-black text-yellow-200">
+                        SAVE ₹{savingsAmount}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="p-5 md:p-6">
+                    <div className="mb-5 flex items-end justify-between gap-3">
+                      <div>
+                        <span className={`mb-1 block text-[11px] font-bold uppercase tracking-wider ${dark ? "text-gray-400" : "text-slate-500"}`}>
+                          {hasActiveOffer ? "Special Offer Price" : "Total Price"}
+                        </span>
+                        <div className="flex items-baseline gap-2.5 flex-wrap">
+                          <span className={`text-4xl sm:text-[2.6rem] font-black tracking-tight leading-none ${hasActiveOffer ? "bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 bg-clip-text text-transparent" : (dark ? "text-white" : "text-slate-900")}`}>
+                            {displayPrice === 0 ? "FREE" : `₹${displayPrice}`}
+                          </span>
+                          {hasActiveOffer && strikePrice && (
+                            <span className={`text-lg font-bold line-through decoration-2 decoration-rose-500/85 ${dark ? "text-gray-400" : "text-slate-400"}`}>
+                              ₹{strikePrice}
+                            </span>
+                          )}
+                        </div>
+                        {hasActiveOffer && (
+                          <p className={`mt-1.5 flex items-center gap-1 text-xs font-bold ${dark ? "text-emerald-400" : "text-emerald-600"}`}>
+                            <Sparkles size={12} /> Best price today — instant unlock after payment!
+                          </p>
                         )}
                       </div>
+
+                      {!isPurchased && hasActiveOffer && (
+                        <div className={`hidden sm:flex flex-col items-end rounded-2xl border px-3 py-2 text-right ${dark ? "border-emerald-400/30 bg-emerald-500/10" : "border-emerald-200 bg-emerald-50"}`}>
+                          <span className={`text-[10px] font-bold uppercase ${dark ? "text-emerald-300" : "text-emerald-700"}`}>You Save</span>
+                          <span className={`text-base font-black ${dark ? "text-emerald-400" : "text-emerald-600"}`}>₹{savingsAmount}</span>
+                        </div>
+                      )}
                     </div>
-                    {showDiscount && pDiscount > 0 && (
-                      <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3.5 py-1.5 text-xs font-bold text-emerald-300">
-                        You save ₹{pDiscount}
-                      </span>
+
+                    {isPurchased ? (
+                      <div className="flex flex-col gap-3">
+                        <button
+                          type="button"
+                          onClick={() => { setShowBookDetails(false); openWebReader(selectedBook); }}
+                          className={`flex w-full items-center justify-center gap-2 rounded-2xl border px-6 py-4 text-lg font-extrabold transition active:scale-[0.97] cursor-pointer ${
+                            dark
+                              ? "border-emerald-400/35 bg-gradient-to-r from-emerald-500/25 to-teal-500/20 text-emerald-200 shadow-[0_0_24px_rgba(16,185,129,0.2)] hover:from-emerald-500/35"
+                              : "border-emerald-500/40 bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-[0_8px_24px_rgba(16,185,129,0.3)] hover:brightness-105"
+                          }`}
+                        >
+                          <CheckCircle2 size={20} /> {t?.readNow || "Read Now"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleDownloadPDF}
+                          disabled={isDownloading}
+                          className={`flex w-full items-center justify-center gap-2 rounded-2xl border px-5 py-3.5 text-base font-bold transition active:scale-[0.98] disabled:opacity-50 cursor-pointer ${
+                            dark
+                              ? "border-sky-400/30 bg-sky-400/10 text-sky-300 hover:bg-sky-400/20"
+                              : "border-sky-300 bg-sky-50 text-sky-700 hover:bg-sky-100"
+                          }`}
+                        >
+                          <Download size={18} /> {isDownloading ? "Downloading..." : "Download PDF"}
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <div ref={ctaRef}>
+                          <GlowBuyButton onClick={() => setShowCheckout(true)}>
+                            {displayPrice === 0
+                              ? "Unlock Book Free"
+                              : hasActiveOffer
+                              ? `Grab Offer Now • ₹${displayPrice}`
+                              : `Buy Now • ₹${displayPrice}`}
+                          </GlowBuyButton>
+                        </div>
+
+                        <div className={`mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-xs font-semibold ${dark ? "text-gray-400" : "text-slate-500"}`}>
+                          <span className="flex items-center gap-1.5"><Zap size={13} className="text-amber-500" /> 1-Tap Pay</span>
+                          <span className="flex items-center gap-1.5"><BookOpen size={13} className="text-amber-500" /> Read online</span>
+                          <span className="flex items-center gap-1.5"><Download size={13} className="text-amber-500" /> PDF download</span>
+                        </div>
+
+                        <div className="mt-5 grid grid-cols-2 gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSamplePage(0);
+                              setShowSampleReader(true);
+                            }}
+                            className={`flex items-center justify-center gap-1.5 rounded-2xl border px-3 py-3 text-sm font-bold transition active:scale-[0.97] cursor-pointer ${
+                              dark
+                                ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-300 hover:bg-emerald-400/20"
+                                : "border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                            }`}
+                          >
+                            <BookOpen size={15} /> Free sample
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setShowCheckout(true)}
+                            className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-2xl border px-3 py-3 text-sm font-bold transition active:scale-[0.97] ${
+                              dark
+                                ? "border-white/10 bg-white/[0.04] text-gray-300 hover:bg-white/10"
+                                : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                            }`}
+                          >
+                            <Lock size={15} /> Download PDF
+                          </button>
+                        </div>
+                      </>
                     )}
                   </div>
-
-                  {isPurchased ? (
-                    <div className="flex flex-col gap-3">
-                      <button
-                        onClick={() => { setShowBookDetails(false); openWebReader(selectedBook); }}
-                        className="flex w-full items-center justify-center gap-2 rounded-2xl border border-emerald-400/30 bg-gradient-to-r from-emerald-500/25 to-teal-500/20 px-6 py-4 text-lg font-bold text-emerald-200 shadow-[0_0_24px_rgba(16,185,129,0.2)] transition active:scale-[0.97] hover:from-emerald-500/35"
-                      >
-                        <CheckCircle2 size={20} /> {t?.readNow || "Read Now"}
-                      </button>
-                      <button
-                        onClick={handleDownloadPDF}
-                        disabled={isDownloading}
-                        className="flex w-full items-center justify-center gap-2 rounded-2xl border border-sky-400/30 bg-sky-400/10 px-5 py-3.5 text-base font-bold text-sky-300 transition hover:bg-sky-400/20 active:scale-[0.98] disabled:opacity-50"
-                      >
-                        <Download size={18} /> {isDownloading ? "Downloading..." : "Download PDF"}
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      <div ref={ctaRef}>
-                        <GlowBuyButton onClick={() => setShowCheckout(true)}>Buy Now</GlowBuyButton>
-                      </div>
-
-                      <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-xs font-semibold text-gray-400">
-                        <span className="flex items-center gap-1.5"><Zap size={13} className="text-amber-400" /> Instant access</span>
-                        <span className="flex items-center gap-1.5"><BookOpen size={13} className="text-amber-400" /> Read online</span>
-                        <span className="flex items-center gap-1.5"><Download size={13} className="text-amber-400" /> PDF download</span>
-                      </div>
-
-                      <div className="mt-5 grid grid-cols-2 gap-2.5">
-                        <button
-                          onClick={() => {
-                            setSamplePage(0);
-                            setShowSampleReader(true);
-                          }}
-                          className="flex items-center justify-center gap-1.5 rounded-2xl border border-emerald-400/30 bg-emerald-400/10 px-3 py-3 text-sm font-bold text-emerald-300 transition hover:bg-emerald-400/20 active:scale-[0.97]"
-                        >
-                          <BookOpen size={15} /> Free sample
-                        </button>
-                        <button
-                          onClick={() => setShowCheckout(true)}
-                          className="flex cursor-pointer items-center justify-center gap-1.5 rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-3 text-sm font-bold text-gray-300 transition hover:bg-white/10 active:scale-[0.97]"
-                        >
-                          <Lock size={15} /> Download PDF
-                        </button>
-                      </div>
-                    </>
-                  )}
                 </div>
               </div>
 
-              {/* ============ RIGHT: RATINGS & REVIEWS ============ */}
-              <section
-                ref={reviewsRef}
-                className="relative flex w-full shrink-0 scroll-mt-4 flex-col px-5 pb-6 pt-10 md:w-1/2 md:p-14"
-              >
-                <h2 className="mb-5 flex items-center gap-2.5 text-xl font-extrabold text-white md:text-2xl">
-                  <span className="grid h-9 w-9 place-items-center rounded-xl border border-amber-400/20 bg-amber-400/10 text-amber-400">
-                    <MessageSquare size={18} />
-                  </span>
-                  Ratings and reviews
-                </h2>
-
-                {/* Summary card */}
-                <div className="bdm-glass mb-5 rounded-3xl border border-white/12 p-5 shadow-[0_16px_40px_rgba(0,0,0,0.3)]">
-                  <div className="flex items-center gap-5">
-                    <div className="flex shrink-0 flex-col items-center">
-                      <span className="bg-gradient-to-b from-white to-amber-200 bg-clip-text text-5xl font-black leading-none text-transparent">
-                        {avgRating}
-                      </span>
-                      <div className="my-2"><Stars value={Math.round(avgNum)} /></div>
-                      <span className="text-[11px] text-gray-400">{totalReviewsCount.toLocaleString()} reviews</span>
-                    </div>
-
-                    <div className="flex min-w-0 flex-1 flex-col gap-1.5 border-l border-white/10 pl-5">
-                      {[5, 4, 3, 2, 1].map((star) => {
-                        const count = ratingStats[star] || 0;
-                        const percentage = totalReviewsCount > 0 ? (count / totalReviewsCount) * 100 : 0;
-                        const dimmed = ratingFilter !== "all" && ratingFilter !== star;
-                        return (
-                          <button
-                            key={star}
-                            onClick={() => applyFilter(ratingFilter === star ? "all" : star)}
-                            aria-label={`Show ${star} star reviews`}
-                            className={`flex items-center gap-2.5 text-xs font-bold text-gray-400 transition-opacity ${dimmed ? "opacity-40" : "opacity-100"}`}
-                          >
-                            <span className="w-2.5 text-right">{star}</span>
-                            <div className="h-2 flex-1 overflow-hidden rounded-full bg-white/10">
-                              <motion.div
-                                initial={{ width: 0 }}
-                                animate={{ width: `${percentage}%` }}
-                                transition={{ duration: 0.6, ease: "easeOut" }}
-                                className="h-full rounded-full bg-gradient-to-r from-amber-300 to-orange-400"
-                              />
-                            </div>
-                            <span className="w-5 text-right text-[11px] font-semibold text-gray-500">{count}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {totalReviewsCount > 0 && (
-                    <p className="mt-4 flex items-center gap-2 rounded-2xl border border-white/[0.06] bg-white/[0.035] px-3.5 py-2 text-xs text-gray-300">
-                      <Sparkles size={14} className="shrink-0 text-amber-400" /> {sentiment}
-                    </p>
-                  )}
-                </div>
-
-                {/* Filter chips */}
-                {totalReviewsCount > 0 && (
-                  <div className="bdm-noscroll -mx-5 mb-5 flex gap-2 overflow-x-auto px-5 pb-1 md:mx-0 md:px-0">
-                    {["all", 5, 4, 3, 2, 1].map((f) => {
-                      const active = ratingFilter === f;
-                      const count = f === "all" ? totalReviewsCount : ratingStats[f] || 0;
-                      return (
-                        <button
-                          key={f}
-                          onClick={() => applyFilter(f)}
-                          className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
-                            active
-                              ? "border-amber-400 bg-amber-400 text-black shadow-[0_4px_14px_rgba(251,191,36,0.3)]"
-                              : "border-white/10 bg-white/[0.04] text-gray-300 hover:bg-white/10"
-                          }`}
-                        >
-                          {f === "all" ? "All" : (<>{f}<Star size={12} className="fill-current" /></>)}
-                          <span className="opacity-60">{count}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {/* Write a review (only buyers) */}
-                {isPurchased && (
-                  <div className="bdm-glass mb-6 rounded-3xl border border-white/12 p-5 shadow-lg">
-                    <div className="mb-4 flex items-center justify-between gap-3">
-                      <h3 className="flex items-center gap-2 text-sm font-bold text-white">
-                        <CheckCircle2 size={18} className="text-emerald-400" />
-                        {userExistingReview ? "Update your review" : "Rate this book"}
-                      </h3>
-                      <motion.span
-                        key={userRating}
-                        initial={{ scale: 0.6, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        className="flex items-center gap-1.5 text-sm font-bold text-amber-300"
-                      >
-                        <span className="text-2xl leading-none">{mood.emoji}</span> {mood.label}
-                      </motion.span>
-                    </div>
-
-                    <div className="mb-4 flex items-center justify-center gap-1.5">
-                      {[1, 2, 3, 4, 5].map((star) => (
-                        <button
-                          key={star}
-                          onClick={() => setUserRating(star)}
-                          aria-label={`Rate ${star} stars`}
-                          className="p-1 transition-transform hover:scale-110 focus:outline-none active:scale-90"
-                        >
-                          <Star
-                            size={34}
-                            className={star <= userRating ? "fill-amber-400 text-amber-400 drop-shadow-[0_0_8px_rgba(251,191,36,0.45)]" : "text-white/20"}
-                          />
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="bdm-noscroll -mx-1 mb-3 flex gap-2 overflow-x-auto px-1 pb-1">
-                      {QUICK_TAGS.map((tag) => (
-                        <button
-                          key={tag}
-                          onClick={() => addQuickTag(tag)}
-                          className="shrink-0 rounded-full border border-white/10 bg-white/[0.05] px-3 py-1.5 text-xs font-semibold text-gray-300 transition hover:border-amber-400/40 hover:text-amber-200"
-                        >
-                          + {tag}
-                        </button>
-                      ))}
-                    </div>
-
-                    <textarea
-                      value={newReviewText}
-                      onChange={(e) => setNewReviewText(e.target.value)}
-                      placeholder="Describe your experience (optional)"
-                      className="mb-4 h-24 w-full resize-none rounded-2xl border border-white/10 bg-black/35 p-3.5 text-sm text-white outline-none transition placeholder:text-gray-500 focus:border-amber-400/60"
-                    />
-
-                    <button
-                      onClick={() => {
-                        handleSubmitReview(userRating);
-                      }}
-                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-300 to-orange-400 px-6 py-3 text-sm font-black text-black shadow-[0_8px_24px_rgba(251,191,36,0.25)] transition active:scale-[0.97] sm:ml-auto sm:w-auto"
-                    >
-                      {userExistingReview ? (<><Edit3 size={16} /> Update review</>) : "Post review"}
-                    </button>
-                  </div>
-                )}
-
-                {/* Review list */}
-                <div className="relative flex flex-col gap-3.5 pb-8">
-                  {loadingReviews ? (
-                    <div className="animate-pulse text-sm text-gray-500">Loading reviews...</div>
-                  ) : filteredReviews.length > 0 ? (
-                    <>
-                      {filteredReviews.slice(0, visibleReviewsCount).map((review) => {
-                        const name = review.fake_author_name || review.profiles?.name || "Vedoxa Reader";
-                        const rating = review.rating || 5;
-                        const text = review.review_text || "";
-                        const isLong = text.length > 160;
-                        const expanded = !!expandedReviews[review.id];
-                        const mine = !!user && review.user_id === user.id;
-                        const date = formatDate(review.created_at);
-
-                        return (
-                          <div
-                            key={review.id}
-                            className={`rounded-2xl border p-4 transition-colors ${
-                              mine
-                                ? "border-amber-400/30 bg-amber-400/[0.05]"
-                                : "border-white/[0.08] bg-white/[0.03] hover:border-white/[0.14]"
-                            }`}
-                          >
-                            <div className="mb-3 flex items-center gap-3">
-                              <div className={`grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br ${getGradient(name)} text-base font-black text-white shadow-md`}>
-                                {name.trim().charAt(0).toUpperCase() || "V"}
-                              </div>
-                              <div className="min-w-0 flex-1">
-                                <div className="truncate text-sm font-bold text-white">{name}</div>
-                                <div className="mt-0.5 flex items-center gap-2">
-                                  <Stars value={rating} size={13} />
-                                  {date && <span className="text-[11px] text-gray-500">{date}</span>}
-                                </div>
-                              </div>
-                              {mine && (
-                                <span className="shrink-0 rounded-full bg-amber-400/15 px-2.5 py-1 text-[10px] font-bold text-amber-300">
-                                  Your review
-                                </span>
-                              )}
-                            </div>
-
-                            {text && (
-                              <>
-                                <p className={`whitespace-pre-line break-words text-sm leading-relaxed text-gray-300 ${!expanded && isLong ? "line-clamp-4" : ""}`}>
-                                  {text}
-                                </p>
-                                {isLong && (
-                                  <button
-                                    onClick={() => setExpandedReviews((prev) => ({ ...prev, [review.id]: !prev[review.id] }))}
-                                    className="mt-1 text-xs font-bold text-amber-300 hover:text-amber-200"
-                                  >
-                                    {expanded ? "Show less" : "Read more"}
-                                  </button>
-                                )}
-                              </>
-                            )}
-
-                            <div className="mt-3.5 flex items-center gap-2 text-xs text-gray-400">
-                              <span className="mr-1">Was this helpful?</span>
-                              <button
-                                onClick={() => setHelpfulVotes((prev) => ({ ...prev, [review.id]: "yes" }))}
-                                className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 transition-all active:scale-95 ${helpfulVotes[review.id] === "yes" ? "border-emerald-400/50 bg-emerald-400/15 text-emerald-200" : "border-white/10 hover:bg-white/10 hover:text-white"}`}
-                              >
-                                <ThumbsUp size={12} /> Yes
-                              </button>
-                              <button
-                                onClick={() => setHelpfulVotes((prev) => ({ ...prev, [review.id]: "no" }))}
-                                className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 transition-all active:scale-95 ${helpfulVotes[review.id] === "no" ? "border-rose-400/50 bg-rose-400/15 text-rose-200" : "border-white/10 hover:bg-white/10 hover:text-white"}`}
-                              >
-                                <ThumbsDown size={12} /> No
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-
-                      {filteredReviews.length > visibleReviewsCount && (
-                        <button
-                          onClick={() => setVisibleReviewsCount((prev) => prev + 4)}
-                          className="bdm-glass mt-1 flex w-full items-center justify-center gap-2 rounded-2xl border border-white/10 py-3 text-sm font-bold text-amber-300 transition-colors hover:bg-white/10"
-                        >
-                          Show more reviews <ChevronDown size={16} />
-                        </button>
-                      )}
-                    </>
-                  ) : totalReviewsCount > 0 ? (
-                    <div className="rounded-2xl border border-dashed border-white/10 bg-white/[0.03] py-10 text-center text-sm text-gray-500">
-                      No {ratingFilter}-star reviews yet.
-                      <button onClick={() => applyFilter("all")} className="mt-2 block w-full font-bold text-amber-300">
-                        Show all reviews
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="rounded-3xl border border-dashed border-white/10 bg-white/[0.03] py-12 text-center text-gray-500">
-                      <MessageSquare className="mx-auto mb-3 h-8 w-8 opacity-30" />
-                      <p>{t?.noReviews || "No reviews yet."}</p>
-                    </div>
-                  )}
-                </div>
-              </section>
+              {/* ============ RIGHT: RATINGS & REVIEWS (SEPARATE CONNECTED COMPONENT) ============ */}
+              <BookReviewsSection
+                bookId={selectedBook.id}
+                isDark={dark}
+                isPurchased={isPurchased}
+                user={user}
+                reviews={safeReviews}
+                loadingReviews={loadingReviews}
+                userExistingReview={userExistingReview}
+                newReviewText={newReviewText}
+                setNewReviewText={setNewReviewText}
+                handleSubmitReview={handleSubmitReview}
+                t={t}
+                reviewsRef={reviewsRef}
+              />
             </div>
 
             {/* ============ SUGGESTED BOOKS ============ */}
             {suggestedBooks.length > 0 && (
-              <div className="relative z-10 w-full border-t border-white/[0.06] bg-[#07060e] p-6 pb-14 md:p-12">
-                <h3 className="mb-6 flex items-center gap-2.5 text-xl font-black text-white md:text-2xl">
-                  <BookOpen className="text-amber-400" size={24} />
+              <div className={`relative z-10 w-full border-t p-6 pb-14 md:p-12 ${dark ? "border-white/[0.06] bg-[#06060d]" : "border-slate-200 bg-slate-100/70"}`}>
+                <h3 className={`mb-6 flex items-center gap-2.5 text-xl font-black md:text-2xl ${dark ? "text-white" : "text-slate-900"}`}>
+                  <BookOpen className="text-amber-500" size={24} />
                   More books you might like
                 </h3>
 
                 <div className="bdm-noscroll flex snap-x gap-4 overflow-x-auto pt-1 pb-4 md:gap-6">
-                  {suggestedBooks.map((book) => (
-                    <div
-                      key={book.id}
-                      className="group w-32 flex-none cursor-pointer snap-start md:w-40"
-                      onClick={() => onBookChange && onBookChange(book)}
-                    >
-                      <div className="relative mb-3 aspect-[2/3] w-full overflow-hidden rounded-2xl border border-white/10 bg-white/[0.04] shadow-lg transition-all duration-300 group-hover:-translate-y-1 group-hover:border-amber-400/50 group-hover:shadow-[0_12px_28px_rgba(251,191,36,0.18)]">
-                        {book.cover_path ? (
-                          <img
-                            src={`${supabaseUrl}/storage/v1/object/public/books-covers/${book.cover_path}`}
-                            alt={book.title}
-                            loading="lazy"
-                            decoding="async"
-                            onError={(e) => { e.currentTarget.style.display = "none"; }}
-                            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
-                          />
-                        ) : (
-                          <div className="flex h-full w-full items-center justify-center">
-                            <BookOpen size={24} className="text-gray-600" />
+                  {suggestedBooks.map((book) => {
+                    const bFinal = Number(book.final_price || book.price || 0);
+                    const bBase = Number(book.base_price || bFinal);
+                    const bDisc = bBase > bFinal ? Math.round(((bBase - bFinal) / bBase) * 100) : (Number(book.discount) || 0);
+                    return (
+                      <div
+                        key={book.id}
+                        className="group w-32 flex-none cursor-pointer snap-start md:w-40"
+                        onClick={() => onBookChange && onBookChange(book)}
+                      >
+                        <div className={`relative mb-3 aspect-[2/3] w-full overflow-hidden rounded-2xl border shadow-lg transition-all duration-300 group-hover:-translate-y-1 ${
+                          dark
+                            ? "border-white/10 bg-white/[0.04] group-hover:border-amber-400/50 group-hover:shadow-[0_12px_28px_rgba(251,191,36,0.18)]"
+                            : "border-slate-200 bg-white group-hover:border-amber-400 group-hover:shadow-[0_12px_28px_rgba(212,146,26,0.2)]"
+                        }`}>
+                          {bDisc > 0 && (
+                            <span className="absolute top-2 right-2 z-10 rounded-full bg-gradient-to-r from-red-600 to-amber-500 px-2 py-0.5 text-[9px] font-black text-white shadow">
+                              -{bDisc}%
+                            </span>
+                          )}
+                          {book.cover_path ? (
+                            <img
+                              src={`${supabaseUrl}/storage/v1/object/public/books-covers/${book.cover_path}`}
+                              alt={book.title}
+                              loading="lazy"
+                              decoding="async"
+                              onError={(e) => { e.currentTarget.style.display = "none"; }}
+                              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
+                            />
+                          ) : (
+                            <div className="flex h-full w-full items-center justify-center">
+                              <BookOpen size={24} className="text-amber-500/60" />
+                            </div>
+                          )}
+                          <div className="absolute inset-0 flex items-end justify-center bg-gradient-to-t from-black/85 via-transparent to-transparent p-3 opacity-0 transition-opacity duration-300 group-hover:opacity-100">
+                            <span className="text-xs font-bold text-amber-300">View book</span>
                           </div>
-                        )}
-                        <div className="absolute inset-0 flex items-end justify-center bg-gradient-to-t from-black/90 via-transparent to-transparent p-3 opacity-0 transition-opacity duration-300 group-hover:opacity-100">
-                          <span className="text-xs font-bold text-amber-300">View book</span>
+                        </div>
+                        <h4 className={`line-clamp-1 text-sm font-bold transition-colors ${dark ? "text-gray-200 group-hover:text-amber-300" : "text-slate-800 group-hover:text-amber-700"}`} title={book.title}>{book.title}</h4>
+                        <p className={`mt-0.5 line-clamp-1 text-xs ${dark ? "text-gray-500" : "text-slate-500"}`}>{book.author}</p>
+                        <div className="mt-1.5 flex items-baseline gap-1.5">
+                          <span className={`text-sm font-black ${dark ? "text-white" : "text-slate-900"}`}>₹{bFinal}</span>
+                          {bBase > bFinal && (
+                            <span className={`text-[11px] line-through ${dark ? "text-gray-500" : "text-slate-400"}`}>₹{bBase}</span>
+                          )}
                         </div>
                       </div>
-                      <h4 className="line-clamp-1 text-sm font-bold text-gray-200 transition-colors group-hover:text-amber-300" title={book.title}>{book.title}</h4>
-                      <p className="mt-0.5 line-clamp-1 text-xs text-gray-500">{book.author}</p>
-                      <div className="mt-1.5 text-sm font-black text-white">
-                        ₹{book.final_price || book.price || 0}
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -1233,18 +1095,32 @@ export default function BookDetailsModal({
                   animate={{ y: 0, opacity: 1 }}
                   exit={{ y: 80, opacity: 0 }}
                   transition={{ duration: 0.2 }}
-                  className="sticky bottom-0 z-[850] flex items-center gap-3 border-t border-white/10 bg-[#0a0913]/95 px-4 pt-3 backdrop-blur-xl md:hidden"
+                  className={`sticky bottom-0 z-[850] flex items-center gap-3 border-t px-4 pt-3 backdrop-blur-xl md:hidden ${
+                    dark
+                      ? "border-white/10 bg-[#080811]/95"
+                      : "border-slate-200 bg-white/95 shadow-[0_-8px_24px_rgba(15,23,42,0.08)]"
+                  }`}
                   style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 0.75rem)" }}
                 >
                   <div className="min-w-0">
-                    <span className="block text-[11px] font-semibold text-gray-400">Total price</span>
+                    {hasActiveOffer ? (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase text-emerald-500">
+                        <Flame size={10} className="text-orange-500 fill-orange-500" /> Save ₹{savingsAmount} ({effectivePct}% OFF)
+                      </span>
+                    ) : (
+                      <span className={`block text-[11px] font-semibold ${dark ? "text-gray-400" : "text-slate-500"}`}>Total price</span>
+                    )}
                     <div className="flex items-baseline gap-1.5">
-                      <span className="text-xl font-black text-white">₹{displayPrice}</span>
-                      {showDiscount && <span className="text-xs text-gray-500 line-through">₹{originalPrice}</span>}
+                      <span className={`text-xl font-black ${dark ? "text-white" : "text-slate-900"}`}>
+                        {displayPrice === 0 ? "FREE" : `₹${displayPrice}`}
+                      </span>
+                      {hasActiveOffer && strikePrice && (
+                        <span className="text-xs text-rose-500/80 line-through font-bold">₹{strikePrice}</span>
+                      )}
                     </div>
                   </div>
                   <GlowBuyButton compact className="flex-1" onClick={() => setShowCheckout(true)}>
-                    Buy Now
+                    {hasActiveOffer ? "Grab Offer" : "Buy Now"}
                   </GlowBuyButton>
                 </motion.div>
               )}
@@ -1256,4 +1132,3 @@ export default function BookDetailsModal({
     </>
   );
 }
-
