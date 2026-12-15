@@ -1,7 +1,7 @@
 // Place at: src/components/blog/Icon.tsx
-// Vedoxa icon set v2: 24px grid, rounded strokes, soft gradient duotone fill, built-in micro-animations.
-// Pure SVG + CSS (no client JS, no 'use client'), so it still works in both server and client components.
-// Needs React 18+ (useId).
+// Vedoxa icon set v3: 24px grid, rounded strokes, soft gradient duotone fill, built-in micro-animations,
+// upgraded glass/brand controls, and shared short-link + rich-message share helpers.
+// Pure SVG + CSS (no client JS, no 'use client'), works in both Server and Client Components.
 import { useId } from 'react'
 import type { ComponentPropsWithoutRef, CSSProperties, SVGProps } from 'react'
 
@@ -16,13 +16,20 @@ export type IconName =
   | 'up'
   | 'share'
   | 'link'
+  | 'copy'
   | 'calendar'
   | 'tag'
   | 'sparkles'
+  | 'bookmark'
+  | 'flame'
+  | 'eye'
+  | 'heart'
+  | 'mail'
   | 'whatsapp'
   | 'telegram'
   | 'x'
   | 'facebook'
+  | 'linkedin'
 
 /** duotone = default look, outline = no fill, bold = richer fill, gradient = brand sky gradient */
 export type IconVariant = 'duotone' | 'outline' | 'bold' | 'gradient'
@@ -33,11 +40,11 @@ type Motion = 'lift' | 'right' | 'left' | 'up' | 'swing' | 'pulse' | 'wiggle' | 
 type AccentMotion = 'hand' | 'twinkle' | 'lines' | 'drop' | 'pop' | 'beat' | 'draw'
 
 type Shape = {
-  d: string // main outline
-  soft?: string // soft duotone fill layer
-  accent?: string // detail layer (clock hand, tick, doc lines...) that can animate on its own
-  motion?: Motion // whole-icon motion
-  origin?: string // transform origin of the whole-icon motion
+  d: string
+  soft?: string
+  accent?: string
+  motion?: Motion
+  origin?: string
   accentMotion?: AccentMotion
   accentOrigin?: string
 }
@@ -57,6 +64,13 @@ const NODES =
   'M6 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM18 3.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM18 15.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z'
 const FB = 'M14 8.5h2.5V5h-2.8C11.5 5 10 6.5 10 8.7V11H7.5v3.5H10V20h3.5v-5.5h2.6l.5-3.5h-3.1V9.2c0-.5.3-.7.6-.7z'
 const X_BODY = 'M4.5 4.5h4l11 15h-4z'
+const COPY_FRONT = 'M10 8.5h8.5a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5H10a1.5 1.5 0 0 1-1.5-1.5V10A1.5 1.5 0 0 1 10 8.5z'
+const BOOKMARK = 'M6.5 4.5h11a1.5 1.5 0 0 1 1.5 1.5v14.5l-7-4.4-7 4.4V6a1.5 1.5 0 0 1 1.5-1.5z'
+const FLAME = 'M12 3.5c2.2 2.7 6 5.4 6 10a6 6 0 1 1-12 0c0-2.5 1.3-4.7 3-6.4-.1 1.4.6 2.5 1.7 3 .2-2.4.6-4.5 1.3-6.6z'
+const EYE = 'M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z'
+const HEART = 'M12 19.5s-7.5-4.7-7.5-10a4.3 4.3 0 0 1 7.5-2.8A4.3 4.3 0 0 1 19.5 9.5c0 5.3-7.5 10-7.5 10z'
+const MAIL = 'M4.5 6h15a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 16.5v-9A1.5 1.5 0 0 1 4.5 6z'
+const IN_BOX = 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z'
 
 const SHAPES: Record<IconName, Shape> = {
   home: {
@@ -69,7 +83,7 @@ const SHAPES: Record<IconName, Shape> = {
   clock: {
     soft: CIRCLE,
     d: `${CIRCLE}M12 12l3 2`,
-    accent: 'M12 12V7.5', // minute hand, spins on its own
+    accent: 'M12 12V7.5',
     accentMotion: 'hand',
     accentOrigin: '12px 12px',
   },
@@ -92,6 +106,12 @@ const SHAPES: Record<IconName, Shape> = {
   link: {
     d: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
     motion: 'wiggle',
+  },
+  copy: {
+    soft: COPY_FRONT,
+    d: COPY_FRONT,
+    accent: 'M6 15.5H5.5A1.5 1.5 0 0 1 4 14V5.5A1.5 1.5 0 0 1 5.5 4H14a1.5 1.5 0 0 1 1.5 1.5V6',
+    motion: 'lift',
   },
   calendar: {
     soft: CAL,
@@ -116,6 +136,38 @@ const SHAPES: Record<IconName, Shape> = {
     accentMotion: 'twinkle',
     accentOrigin: '18.5px 18.5px',
   },
+  bookmark: {
+    soft: BOOKMARK,
+    d: BOOKMARK,
+    motion: 'lift',
+  },
+  flame: {
+    soft: FLAME,
+    d: FLAME,
+    accent: 'M12 19.5a2.5 2.5 0 0 0 2.5-2.5c0-1.5-1.2-2.6-2.5-3.8-1.3 1.2-2.5 2.3-2.5 3.8A2.5 2.5 0 0 0 12 19.5z',
+    motion: 'pulse',
+    accentMotion: 'beat',
+    accentOrigin: '12px 17px',
+  },
+  eye: {
+    soft: EYE,
+    d: EYE,
+    accent: 'M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z',
+    motion: 'pulse',
+    accentMotion: 'pop',
+    accentOrigin: '12px 12px',
+  },
+  heart: {
+    soft: HEART,
+    d: HEART,
+    motion: 'pulse',
+  },
+  mail: {
+    soft: MAIL,
+    d: MAIL,
+    accent: 'M4 7.5 12 13l8-5.5',
+    motion: 'lift',
+  },
   whatsapp: {
     soft: BUBBLE,
     d: BUBBLE,
@@ -127,20 +179,26 @@ const SHAPES: Record<IconName, Shape> = {
   telegram: { soft: PLANE, d: PLANE, accent: 'M9.2 13.2 21 4.5', motion: 'fly' },
   x: { soft: X_BODY, d: 'M4.5 4.5h4l11 15h-4zM19 4.5l-6.2 6.9M5 19.5l6.2-6.9', motion: 'pulse' },
   facebook: { soft: FB, d: FB, motion: 'lift' },
+  linkedin: {
+    soft: IN_BOX,
+    d: IN_BOX,
+    accent: 'M8 10.5v5.5M8 7.8h.01M11.5 16v-5.5M11.5 12.6a2 2 0 0 1 4 0V16',
+    motion: 'lift',
+  },
 }
 
-/** All icon names, handy for an icon gallery or validating CMS data. */
 export const ICON_NAMES = Object.keys(SHAPES) as IconName[]
 
 export function isIconName(value: unknown): value is IconName {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(SHAPES, value)
 }
 
-/** Official colors for the social icons (X stays currentColor so it works in dark mode). */
-const BRAND: Partial<Record<IconName, string>> = {
+/** Official colors for social icons (X stays currentColor so it adapts cleanly to light/dark themes). */
+export const SHARE_BRAND_COLORS: Partial<Record<IconName, string>> = {
   whatsapp: '#25D366',
   telegram: '#229ED9',
   facebook: '#1877F2',
+  linkedin: '#0A66C2',
 }
 
 const cx = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(' ')
@@ -150,14 +208,14 @@ const cx = (...parts: Array<string | false | null | undefined>) => parts.filter(
 /* ------------------------------------------------------------------ */
 
 const BODY_KF: Record<Motion, string> = {
-  lift: '0%,60%,100%{transform:none}28%{transform:translateY(-1.6px) scale(1.07)}',
+  lift: '0%,60%,100%{transform:none}28%{transform:translateY(-1.8px) scale(1.08)}',
   right: '0%,60%,100%{transform:none}28%{transform:translateX(2.6px)}',
   left: '0%,60%,100%{transform:none}28%{transform:translateX(-2.6px)}',
   up: '0%,60%,100%{transform:none}28%{transform:translateY(-2.6px)}',
   swing: '0%,70%,100%{transform:rotate(0)}18%{transform:rotate(-16deg)}42%{transform:rotate(10deg)}56%{transform:rotate(-4deg)}',
   pulse: '0%,60%,100%{transform:none}28%{transform:scale(1.12)}',
   wiggle: '0%,70%,100%{transform:rotate(0)}15%{transform:rotate(-9deg)}40%{transform:rotate(9deg)}55%{transform:rotate(-3deg)}',
-  fly: '0%,60%,100%{transform:none}28%{transform:translate(2px,-2px) scale(1.05)}',
+  fly: '0%,60%,100%{transform:none}28%{transform:translate(2.2px,-2.2px) scale(1.06)}',
   open: '0%,60%,100%{transform:none}28%{transform:scale(1.1,1.03)}',
 }
 
@@ -171,7 +229,6 @@ const ACCENT_KF: Record<AccentMotion, string> = {
   draw: '0%{stroke-dasharray:1;stroke-dashoffset:1.02}45%,100%{stroke-dasharray:1;stroke-dashoffset:0}',
 }
 
-// Hover also fires when the icon sits inside a hovered / focused link, button or Tailwind `.group`.
 const HOST = [
   '.vx-ic:hover',
   'a:hover .vx-ic',
@@ -182,11 +239,10 @@ const HOST = [
 ]
 const onHover = (part: string) => HOST.map((h) => `${h}[data-a=hover] ${part}`).join(',')
 
-// Shared rules. Each shape only sets --vb / --va (its keyframe name), so the rules stay small.
 const ICON_BASE =
   '.vx-ic{overflow:visible}.vx-b,.vx-a{transform-box:view-box}' +
-  `${onHover('.vx-b')}{animation:var(--vb,none) .8s ease-in-out both}` +
-  `${onHover('.vx-a')}{animation:var(--va,none) .8s ease-in-out both}` +
+  `${onHover('.vx-b')}{animation:var(--vb,none) .78s cubic-bezier(.22,1,.36,1) both}` +
+  `${onHover('.vx-a')}{animation:var(--va,none) .78s cubic-bezier(.22,1,.36,1) both}` +
   '.vx-ic[data-a=loop] .vx-b{animation:var(--vb,none) 2.6s ease-in-out infinite}' +
   '.vx-ic[data-a=loop] .vx-a{animation:var(--va,none) 2.6s ease-in-out infinite}' +
   '@media (prefers-reduced-motion:reduce){.vx-ic *{animation:none!important}}'
@@ -197,10 +253,9 @@ const HAND_CSS =
 
 const DRAW_CSS =
   '@keyframes vx-in{from{stroke-dashoffset:1.02}to{stroke-dashoffset:0}}@keyframes vx-fade{from{opacity:0}to{opacity:1}}' +
-  '.vx-ic[data-d] .vx-s{stroke-dasharray:1;animation:vx-in .9s cubic-bezier(.65,0,.35,1) both}' +
-  '.vx-ic[data-d] .vx-soft{animation:vx-fade .7s ease .3s both}'
+  '.vx-ic[data-d] .vx-s{stroke-dasharray:1;animation:vx-in .85s cubic-bezier(.65,0,.35,1) both}' +
+  '.vx-ic[data-d] .vx-soft{animation:vx-fade .65s ease .25s both}'
 
-// Only the keyframes this icon actually uses are inlined (about 1.3 KB per icon).
 const cssCache = new Map<string, string>()
 function iconCss(name: IconName, draw: boolean) {
   const key = `${name}|${draw}`
@@ -226,19 +281,12 @@ export type IconProps = {
   size?: number
   strokeWidth?: number
   className?: string
-  /** Visual style. Default 'duotone'. */
   variant?: IconVariant
-  /** Default 'hover'. Respects prefers-reduced-motion. */
   animate?: IconAnimation
-  /** Draw the icon in (stroke animation) when it mounts. */
   draw?: boolean
-  /** Second color for the detail layer + soft fill, e.g. accent="#38bdf8". */
   accent?: string
-  /** Use the official brand color for whatsapp / telegram / facebook. */
   brand?: boolean
-  /** Accessible name. When set (or aria-label is passed) the icon is exposed to screen readers. */
   title?: string
-  /** Extra CSS to inline together with the icon CSS (used by IconButton). */
   inlineCss?: string
 } & Omit<
   SVGProps<SVGSVGElement>,
@@ -248,7 +296,7 @@ export type IconProps = {
 export function Icon({
   name,
   size = 16,
-  strokeWidth = 1.8,
+  strokeWidth = 1.85,
   className,
   variant = 'duotone',
   animate = 'hover',
@@ -260,20 +308,20 @@ export function Icon({
   style,
   ...rest
 }: IconProps) {
-  const uid = useId().replace(/:/g, '') // hooks must run before any early return
+  const uid = useId().replace(/:/g, '')
   const shape = SHAPES[name]
   if (!shape) return null
 
   const isGradient = variant === 'gradient'
   const softOn = variant !== 'outline' && Boolean(shape.soft)
-  const [s0, s1] = variant === 'bold' ? [0.5, 0.2] : isGradient ? [0.3, 0.1] : [0.26, 0.07]
+  const [s0, s1] = variant === 'bold' ? [0.52, 0.2] : isGradient ? [0.34, 0.1] : [0.26, 0.06]
   const gradId = `vx-g-${uid}`
   const softId = `vx-s-${uid}`
 
   const stroke = isGradient ? `url(#${gradId})` : 'currentColor'
   const accentStroke = accent ?? stroke
   const softColor = accent ?? (isGradient ? '#38bdf8' : 'currentColor')
-  const brandColor = brand ? BRAND[name] : undefined
+  const brandColor = brand ? SHARE_BRAND_COLORS[name] : undefined
   const labelled = Boolean(title || rest['aria-label'] || rest['aria-labelledby'])
   const bodyStyle = {
     ...(shape.motion ? { '--vb': `vxb-${shape.motion}` } : null),
@@ -340,33 +388,33 @@ export function Icon({
 }
 
 /* ------------------------------------------------------------------ */
-/* IconButton / IconLink: accessible, animated icon-only controls      */
+/* IconButton / IconLink: modern glass & brand-glow icon controls      */
 /* ------------------------------------------------------------------ */
 
 const BTN_CSS =
-  '.vx-btn{display:inline-flex;align-items:center;justify-content:center;flex:none;width:2.5rem;height:2.5rem;padding:0;border-radius:.9rem;' +
-  'border:1px solid rgba(127,127,127,.22);background:rgba(127,127,127,.08);color:inherit;font:inherit;line-height:0;text-decoration:none;cursor:pointer;' +
-  'transition:transform .2s cubic-bezier(.3,.7,.4,1),background-color .2s,border-color .2s,color .2s,box-shadow .2s;-webkit-tap-highlight-color:transparent}' +
-  '.vx-btn[data-t=ghost]{border-color:transparent;background:transparent}' +
-  '.vx-btn[data-t=solid]{border-color:transparent;color:#fff;background:linear-gradient(135deg,#38bdf8,#0369a1);box-shadow:0 6px 16px -6px rgba(3,105,161,.6)}' +
-  '.vx-btn:hover{transform:translateY(-1px);color:#0ea5e9;background:rgba(14,165,233,.12);border-color:rgba(14,165,233,.35)}' +
-  '.vx-btn[data-t=solid]:hover{color:#fff;background:linear-gradient(135deg,#7dd3fc,#0284c7);box-shadow:0 10px 22px -8px rgba(3,105,161,.7)}' +
-  '.vx-btn[data-b]:hover{color:var(--vx-brand);background:color-mix(in srgb,var(--vx-brand) 13%,transparent);border-color:color-mix(in srgb,var(--vx-brand) 40%,transparent)}' +
-  '.vx-btn:active{transform:scale(.94)}' +
+  '.vx-btn{display:inline-flex;align-items:center;justify-content:center;flex:none;width:2.6rem;height:2.6rem;padding:0;border-radius:9999px;' +
+  'border:1px solid rgba(148,163,184,.28);background:rgba(255,255,255,.85);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);' +
+  'color:inherit;font:inherit;line-height:0;text-decoration:none;cursor:pointer;box-shadow:0 4px 12px -6px rgba(15,23,42,.18);' +
+  'transition:transform .22s cubic-bezier(.22,1,.36,1),background-color .2s,border-color .2s,color .2s,box-shadow .22s;-webkit-tap-highlight-color:transparent}' +
+  '.vx-btn[data-t=ghost]{border-color:transparent;background:transparent;box-shadow:none;backdrop-filter:none}' +
+  '.vx-btn[data-t=glass]{border-color:rgba(56,189,248,.28);background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(240,249,255,.85))}' +
+  '.vx-btn[data-t=solid]{border-color:transparent;color:#fff;background:linear-gradient(135deg,#0ea5e9,#0369a1);box-shadow:0 8px 18px -6px rgba(3,105,161,.55)}' +
+  '.vx-btn:hover{transform:translateY(-2px);color:#0284c7;background:rgba(14,165,233,.12);border-color:rgba(14,165,233,.4);box-shadow:0 10px 22px -10px rgba(2,132,199,.45)}' +
+  '.vx-btn[data-t=solid]:hover{color:#fff;background:linear-gradient(135deg,#38bdf8,#0284c7);box-shadow:0 12px 24px -8px rgba(3,105,161,.65)}' +
+  '.vx-btn[data-b]:hover{color:var(--vx-brand);background:color-mix(in srgb,var(--vx-brand) 14%,#fff);border-color:color-mix(in srgb,var(--vx-brand) 45%,transparent);box-shadow:0 10px 22px -10px color-mix(in srgb,var(--vx-brand) 65%,transparent)}' +
+  '.vx-btn:active{transform:scale(.93)}' +
   '.vx-btn:focus-visible{outline:2px solid #38bdf8;outline-offset:2px}' +
-  '.vx-btn[data-s=done]{color:#10b981;background:rgba(16,185,129,.12);border-color:rgba(16,185,129,.4)}' +
-  '.vx-btn:disabled,.vx-btn[aria-disabled=true]{opacity:.5;pointer-events:none}' +
+  '.vx-btn[data-s=done]{color:#059669;background:rgba(16,185,129,.14);border-color:rgba(16,185,129,.45);box-shadow:0 8px 18px -8px rgba(16,185,129,.45)}' +
+  '.vx-btn:disabled,.vx-btn[aria-disabled=true]{opacity:.45;pointer-events:none}' +
+  '@media (prefers-color-scheme:dark){.vx-btn{background:rgba(30,41,59,.72);border-color:rgba(148,163,184,.22)}.vx-btn[data-b]:hover{background:color-mix(in srgb,var(--vx-brand) 18%,#0f172a)}}' +
   '@media (prefers-reduced-motion:reduce){.vx-btn{transition:none}.vx-btn:hover,.vx-btn:active{transform:none}}'
 
 type ButtonBase = {
   name: IconName
-  /** Required: used as aria-label and tooltip because the control has no visible text. */
   label: string
   size?: number
-  tone?: 'soft' | 'ghost' | 'solid'
-  /** Brand color on hover (whatsapp / telegram / facebook). */
+  tone?: 'soft' | 'ghost' | 'solid' | 'glass'
   brand?: boolean
-  /** Shows the green "done" state, e.g. after copying a link. */
   active?: boolean
   iconProps?: Partial<Omit<IconProps, 'name'>>
 }
@@ -376,7 +424,7 @@ function btnAttrs(
   className?: string,
   style?: CSSProperties,
 ) {
-  const color = brand ? BRAND[name] : undefined
+  const color = brand ? SHARE_BRAND_COLORS[name] : undefined
   return {
     className: cx('vx-btn', className),
     'data-t': tone,
@@ -435,32 +483,145 @@ export function IconLink({
 }
 
 /* ------------------------------------------------------------------ */
-/* Share helpers (pure functions, work on the server too)              */
+/* Short-Link & Rich Share Helpers (pure functions, server + client)   */
 /* ------------------------------------------------------------------ */
 
-export type SharePlatform = 'whatsapp' | 'telegram' | 'x' | 'facebook'
+const DEFAULT_SITE = 'https://vedoxa.shop'
+const STRIP_PARAMS = new Set([
+  'fbclid', 'gclid', 'gbraid', 'wbraid', 'msclkid', 'igshid', 'mc_cid', 'mc_eid', 'si', 's', 'ref', 'feature',
+])
+
+function safeDecodePath(path: string): string {
+  try {
+    return decodeURI(path)
+  } catch {
+    return path
+  }
+}
+
+function cleanSnippet(value?: string, max = 120): string {
+  const clean = String(value || '').replace(/\s+/g, ' ').trim()
+  if (!clean) return ''
+  if (clean.length <= max) return clean
+  const sliced = clean.slice(0, max - 1)
+  const lastSpace = sliced.lastIndexOf(' ')
+  return `${(lastSpace > 40 ? sliced.slice(0, lastSpace) : sliced).trimEnd()}…`
+}
+
+/**
+ * Produces the shortest, cleanest working canonical link on vedoxa.shop:
+ * - Uses `shortUrl` directly if provided
+ * - Strips www., hash fragments, trailing slashes, and tracking params
+ * - Decodes percent-encoded Hindi/Unicode paths so links stay compact & readable
+ */
+export function buildShortShareUrl(raw: string, siteUrl = DEFAULT_SITE, shortUrl?: string): string {
+  const candidate = (shortUrl || raw || '').trim()
+  if (!candidate) return siteUrl.replace(/\/+$/, '')
+
+  try {
+    const site = new URL(siteUrl)
+    const parsed = new URL(candidate, site.href)
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return site.origin
+
+    const bare = (h: string) => h.replace(/^www\./i, '').toLowerCase()
+    if (bare(parsed.hostname) === bare(site.hostname)) {
+      parsed.protocol = 'https:'
+      parsed.hostname = site.hostname.replace(/^www\./i, '')
+      parsed.port = site.port
+    }
+
+    for (const key of Array.from(parsed.searchParams.keys())) {
+      if (/^utm_/i.test(key) || STRIP_PARAMS.has(key.toLowerCase())) {
+        parsed.searchParams.delete(key)
+      }
+    }
+
+    parsed.hash = ''
+    const cleanPath = safeDecodePath(parsed.pathname).replace(/\/+$/, '')
+    const qs = parsed.searchParams.toString()
+    return `${parsed.origin}${cleanPath}${qs ? `?${qs}` : ''}`
+  } catch {
+    return siteUrl.replace(/\/+$/, '')
+  }
+}
+
+/** Compact display label for UI pills (e.g. "vedoxa.shop/blog/mindset-tips") */
+export function displayShortUrl(fullUrl: string, max = 38): string {
+  const stripped = fullUrl.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/+$/, '')
+  return stripped.length > max ? `${stripped.slice(0, max - 1)}…` : stripped
+}
+
+/**
+ * Formats a clean, high-click share message containing Name (Title) + Details + Short Link.
+ */
+export function formatShareMessage(input: {
+  url: string
+  title?: string
+  text?: string
+  shortUrl?: string
+  siteUrl?: string
+  maxDetailLen?: number
+  includeUrl?: boolean
+}): { title: string; details: string; shortLink: string; fullMessage: string } {
+  const shortLink = buildShortShareUrl(input.url, input.siteUrl, input.shortUrl)
+  const title = cleanSnippet(input.title, 110)
+  const details = cleanSnippet(input.text, input.maxDetailLen ?? 125)
+
+  const lines: string[] = []
+  if (title) lines.push(`📖 ${title}`)
+  if (details && details.toLowerCase() !== title.toLowerCase()) lines.push(details)
+  if (input.includeUrl !== false && shortLink) {
+    lines.push(lines.length > 0 ? `\n👉 ${shortLink}` : shortLink)
+  }
+
+  return {
+    title,
+    details,
+    shortLink,
+    fullMessage: lines.join('\n'),
+  }
+}
+
+export type SharePlatform = 'whatsapp' | 'telegram' | 'x' | 'facebook' | 'linkedin'
 export const SHARE_PLATFORMS: readonly SharePlatform[] = ['whatsapp', 'telegram', 'x', 'facebook']
 export const SHARE_LABELS: Record<SharePlatform, string> = {
   whatsapp: 'WhatsApp',
   telegram: 'Telegram',
   x: 'X',
   facebook: 'Facebook',
+  linkedin: 'LinkedIn',
 }
 
-export function getShareUrl(platform: SharePlatform, input: { url: string; title?: string; text?: string }): string {
-  const { url, title = '' } = input
-  const text = input.text ?? title
-  const u = encodeURIComponent(url)
-  const t = encodeURIComponent(text)
+export function getShareUrl(
+  platform: SharePlatform,
+  input: { url: string; title?: string; text?: string; shortUrl?: string; siteUrl?: string },
+): string {
+  const { title, details, shortLink, fullMessage } = formatShareMessage({
+    url: input.url,
+    title: input.title,
+    text: input.text,
+    shortUrl: input.shortUrl,
+    siteUrl: input.siteUrl,
+  })
+  const u = encodeURIComponent(shortLink)
+
   switch (platform) {
     case 'whatsapp':
-      return `https://wa.me/?text=${encodeURIComponent([text, url].filter(Boolean).join(' '))}`
-    case 'telegram':
-      return `https://t.me/share/url?url=${u}&text=${t}`
-    case 'x':
-      return `https://twitter.com/intent/tweet?url=${u}&text=${t}`
-    case 'facebook':
-      return `https://www.facebook.com/sharer/sharer.php?u=${u}`
+      return `https://wa.me/?text=${encodeURIComponent(fullMessage)}`
+    case 'telegram': {
+      const tgText = [title ? `📖 ${title}` : '', details].filter(Boolean).join('\n')
+      return `https://t.me/share/url?url=${u}&text=${encodeURIComponent(tgText)}`
+    }
+    case 'x': {
+      const xBody = cleanSnippet([title, details].filter(Boolean).join(' — '), 200)
+      return `https://twitter.com/intent/tweet?url=${u}&text=${encodeURIComponent(xBody)}`
+    }
+    case 'facebook': {
+      const quote = cleanSnippet([title, details].filter(Boolean).join(' — '), 180)
+      return `https://www.facebook.com/sharer/sharer.php?u=${u}${quote ? `&quote=${encodeURIComponent(quote)}` : ''}`
+    }
+    case 'linkedin':
+      return `https://www.linkedin.com/sharing/share-offsite/?url=${u}`
   }
 }
 
@@ -497,21 +658,15 @@ const LOGO_CSS =
 
 export type LogoMarkProps = {
   size?: number
-  /** Optional manual id suffix. Not needed anymore: ids are unique automatically via useId. */
   uid?: string
   className?: string
-  /** Hover animation (squash, page lift, light sweep). Default true. */
   animated?: boolean
-  /** Draw the mark in on mount. */
   intro?: boolean
-  /** Soft brand glow under the mark. */
   glow?: boolean
-  /** Hide from screen readers (use when the "Vedoxa" text is already next to it). */
   decorative?: boolean
   style?: CSSProperties
 }
 
-// Vedoxa brand mark: a "V" made from an open book. Ids are unique per instance, so it can be used any number of times.
 export function LogoMark({
   size = 36,
   uid,
@@ -590,11 +745,9 @@ export function LogoMark({
 }
 
 export type LogoProps = Omit<LogoMarkProps, 'decorative'> & {
-  /** Show the "Vedoxa" text next to the mark. Default true. */
   wordmark?: boolean
 }
 
-/** Mark + wordmark, ready for headers and footers. Wrap it in your <Link>. */
 export function Logo({ size = 36, wordmark = true, className, ...mark }: LogoProps) {
   return (
     <span className={cx('vx-logo', className)} style={{ display: 'inline-flex', alignItems: 'center', gap: Math.round(size * 0.3) }}>
