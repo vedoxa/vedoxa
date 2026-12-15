@@ -1,12 +1,12 @@
 /* eslint-disable @next/next/no-img-element */
 // Place at: src/app/blog/page.tsx
+import { cache } from 'react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { createClient } from '@supabase/supabase-js'
 import BlogList, { type BlogItem } from '../../components/blog/BlogList'
 import { Icon, LogoMark } from '../../components/blog/Icon'
 
-// FIX 1: Sitemap.ts aur layout.tsx wale SITE_URL ke saath 100% same non-www URL
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://vedoxa.shop')
   .replace('://www.vedoxa.shop', '://vedoxa.shop')
   .replace(/\/+$/, '')
@@ -14,46 +14,6 @@ const SITE_NAME = 'Vedoxa Premium Library'
 
 // Naya article 10 minute me list me aa jata hai
 export const revalidate = 600
-
-export const metadata: Metadata = {
-  title: 'Blog – Mindset, Spirituality, Psychology aur Paise par Hindi Lekh',
-  description:
-    'Vedoxa blog: mindset, spirituality, relationship, psychology aur paise ki samajh par saral Hindi me practical lekh aur book summaries.',
-  keywords: [
-    'Vedoxa blog',
-    'Hindi blog on mindset',
-    'spirituality articles in Hindi',
-    'psychology facts in Hindi',
-    'Hindi book summaries',
-    'self improvement Hindi',
-  ],
-  alternates: { canonical: `${SITE_URL}/blog` },
-  robots: {
-    index: true,
-    follow: true,
-    googleBot: {
-      index: true,
-      follow: true,
-      'max-video-preview': -1,
-      'max-image-preview': 'large',
-      'max-snippet': -1,
-    },
-  },
-  openGraph: {
-    title: 'Vedoxa Blog – Hindi me mindset, spirituality aur paise ki baatein',
-    description:
-      'Mindset, spirituality, psychology aur paise ki samajh par saral Hindi me lekh.',
-    url: `${SITE_URL}/blog`,
-    siteName: SITE_NAME,
-    type: 'website',
-    locale: 'hi_IN',
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'Vedoxa Blog – Mindset, Spirituality & Psychology',
-    description: 'Mindset, spirituality aur paise ki samajh par saral Hindi me lekh.',
-  },
-}
 
 type Row = {
   id?: string | number
@@ -66,6 +26,7 @@ type Row = {
   cover_image?: string | null
   published_at?: string | null
   created_at?: string | null
+  updated_at?: string | null
 }
 
 type BookRow = {
@@ -73,8 +34,14 @@ type BookRow = {
   slug?: string | null
   title: string
   cover_path?: string | null
+  base_price?: number | string | null
+  discount?: number | string | null
   final_price?: number | string | null
+  pages?: number | string | null
 }
+
+const POST_COLS = 'id, slug, title, description, content, category, tags, cover_image, published_at, created_at, updated_at'
+const BOOK_COLS = 'id, slug, title, cover_path, base_price, discount, final_price, pages'
 
 /* ───────────────────────────── Helpers & Auto-Slug ───────────────────────────── */
 
@@ -88,7 +55,6 @@ function getSupabase() {
   return createClient(url, key, { auth: { persistSession: false } })
 }
 
-// FIX 2: Title se apne aap clean SEO-friendly slug banane ka function
 function slugifyText(input?: string | null): string {
   if (!input) return ''
   return String(input)
@@ -122,14 +88,46 @@ function getBookSlug(b: BookRow): string {
 
 function bookCoverUrl(coverPath?: string | null) {
   if (!coverPath) return null
-  if (/^https?:\/\//i.test(coverPath)) return coverPath
-  return `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/books-covers/${coverPath}`
+  const clean = String(coverPath).trim()
+  if (/^https?:\/\//i.test(clean)) return clean
+  const base = (process.env.NEXT_PUBLIC_SUPABASE_URL || '').replace(/\/+$/, '')
+  if (!base) return null
+  return `${base}/storage/v1/object/public/books-covers/${clean.replace(/^\/+/, '')}`
+}
+
+function mediaUrl(value?: string | null) {
+  if (!value) return null
+  const clean = String(value).trim()
+  return /^https?:\/\//i.test(clean) || clean.startsWith('/') ? clean : null
+}
+
+function absoluteUrl(value: string) {
+  return value.startsWith('/') ? `${SITE_URL}${value}` : value
 }
 
 function formatPrice(value: unknown) {
   if (value === null || value === undefined || value === '') return ''
   const n = Number(value)
-  return Number.isNaN(n) ? `₹${String(value)}` : `₹${n.toLocaleString('en-IN')}`
+  if (Number.isNaN(n)) return `₹${String(value)}`
+  if (n <= 0) return 'Free'
+  return `₹${n.toLocaleString('en-IN')}`
+}
+
+function getBookPricing(b: BookRow) {
+  const finalNum = Number(b.final_price)
+  const baseNum = Number(b.base_price)
+  const hasDiscount =
+    Number.isFinite(finalNum) &&
+    Number.isFinite(baseNum) &&
+    baseNum > finalNum &&
+    finalNum > 0
+  const pct = hasDiscount ? Math.round(((baseNum - finalNum) / baseNum) * 100) : 0
+  return {
+    finalLabel: formatPrice(b.final_price),
+    baseLabel: hasDiscount ? formatPrice(b.base_price) : '',
+    discountPct: pct >= 5 ? pct : 0,
+    finalNum: Number.isFinite(finalNum) ? finalNum : undefined,
+  }
 }
 
 function formatDate(value?: string | null) {
@@ -146,11 +144,6 @@ function formatDate(value?: string | null) {
   } catch {
     return ''
   }
-}
-
-function mediaUrl(value?: string | null) {
-  if (!value) return null
-  return /^https?:\/\//i.test(value) || value.startsWith('/') ? value : null
 }
 
 function shorten(text: string, max: number) {
@@ -174,7 +167,18 @@ function plainText(md: string) {
 
 function parseTags(value: unknown): string[] {
   const list = Array.isArray(value) ? value : String(value || '').split(',')
-  return list.map((t) => String(t).trim()).filter(Boolean).slice(0, 12)
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const raw of list) {
+    const clean = String(raw).trim()
+    const key = clean.toLowerCase()
+    if (clean && !seen.has(key)) {
+      seen.add(key)
+      out.push(clean)
+    }
+    if (out.length >= 12) break
+  }
+  return out
 }
 
 function toItem(r: Row): BlogItem | null {
@@ -188,7 +192,7 @@ function toItem(r: Row): BlogItem | null {
   const excerpt = shorten(r.description || body, 140)
   const when = r.published_at || r.created_at || null
   const t = when ? new Date(when).getTime() : NaN
-  const words = body ? body.split(' ').length : 0
+  const words = body ? body.trim().split(/\s+/).filter(Boolean).length : 0
 
   return {
     slug: finalSlug,
@@ -204,16 +208,16 @@ function toItem(r: Row): BlogItem | null {
   }
 }
 
-async function loadPosts(): Promise<{ rows: Row[]; failed: boolean }> {
+// React cache() deduplicates DB call between generateMetadata() and BlogIndexPage()
+const loadPosts = cache(async (): Promise<{ rows: Row[]; failed: boolean }> => {
   const supabase = getSupabase()
   if (!supabase) return { rows: [], failed: true }
 
   try {
     const { data, error } = await supabase
       .from('posts')
-      .select('*')
+      .select(POST_COLS)
       .eq('published', true)
-      // hide scheduled posts: they would 404 on the article page
       .or(`published_at.is.null,published_at.lte.${new Date().toISOString()}`)
       .order('published_at', { ascending: false, nullsFirst: false })
       .limit(500)
@@ -227,21 +231,72 @@ async function loadPosts(): Promise<{ rows: Row[]; failed: boolean }> {
     console.error('[blog] failed to load posts:', e)
     return { rows: [], failed: true }
   }
-}
+})
 
-// FIX 3: Books ko bhi crawl aur index karwane ke liye Featured Books loader
-async function loadFeaturedBooks(): Promise<BookRow[]> {
+const loadFeaturedBooks = cache(async (): Promise<BookRow[]> => {
   const supabase = getSupabase()
   if (!supabase) return []
   try {
     const { data } = await supabase
       .from('books')
-      .select('id, slug, title, cover_path, final_price')
+      .select(BOOK_COLS)
       .order('created_at', { ascending: false })
       .limit(6)
     return (data as BookRow[] | null) ?? []
   } catch {
     return []
+  }
+})
+
+/* ───────────────────────────── Dynamic SEO Metadata ───────────────────────────── */
+
+export async function generateMetadata(): Promise<Metadata> {
+  const { rows } = await loadPosts()
+  const latestCover = rows.map((r) => mediaUrl(r.cover_image)).find((c): c is string => Boolean(c))
+  const ogImage = latestCover ? absoluteUrl(latestCover) : undefined
+
+  return {
+    title: 'Blog – Mindset, Spirituality, Psychology aur Paise par Hindi Lekh',
+    description:
+      'Vedoxa blog: mindset, spirituality, relationship, psychology aur paise ki samajh par saral Hindi me practical lekh aur book summaries.',
+    keywords: [
+      'Vedoxa blog',
+      'Hindi blog on mindset',
+      'spirituality articles in Hindi',
+      'psychology facts in Hindi',
+      'Hindi book summaries',
+      'self improvement Hindi',
+    ],
+    alternates: { canonical: `${SITE_URL}/blog` },
+    robots: {
+      index: true,
+      follow: true,
+      googleBot: {
+        index: true,
+        follow: true,
+        'max-video-preview': -1,
+        'max-image-preview': 'large',
+        'max-snippet': -1,
+      },
+    },
+    openGraph: {
+      title: 'Vedoxa Blog – Hindi me mindset, spirituality aur paise ki baatein',
+      description:
+        'Mindset, spirituality, psychology aur paise ki samajh par saral Hindi me practical lekh.',
+      url: `${SITE_URL}/blog`,
+      siteName: SITE_NAME,
+      type: 'website',
+      locale: 'hi_IN',
+      images: ogImage
+        ? [{ url: ogImage, width: 1280, height: 720, alt: 'Vedoxa Hindi Blog' }]
+        : undefined,
+    },
+    twitter: {
+      card: ogImage ? 'summary_large_image' : 'summary',
+      title: 'Vedoxa Blog – Mindset, Spirituality & Psychology',
+      description: 'Mindset, spirituality aur paise ki samajh par saral Hindi me lekh.',
+      images: ogImage ? [ogImage] : undefined,
+    },
   }
 }
 
@@ -265,13 +320,34 @@ export default async function BlogIndexPage() {
     loadPosts(),
     loadFeaturedBooks(),
   ])
-  const items = rows.map(toItem).filter((p): p is BlogItem => p !== null)
-  const categoryCount = new Set(items.map((p) => p.category)).size
 
-  // FIX 4: Complete Schema Markup (Sabhi blogs + ItemList taaki Googlebot ek bhi blog na chhode)
+  // Deduplicate items by canonical slug
+  const seenSlugs = new Set<string>()
+  const items: BlogItem[] = []
+  for (const row of rows) {
+    const item = toItem(row)
+    if (item && !seenSlugs.has(item.slug)) {
+      seenSlugs.add(item.slug)
+      items.push(item)
+    }
+  }
+
+  const categoryCount = new Set(items.map((p) => p.category)).size
+  const totalReadMins = items.reduce((acc, p) => acc + (Number(p.mins) || 0), 0)
+
+  // Complete Authoritative Schema Markup (CollectionPage + Blog + ItemList + BreadcrumbList)
   const jsonLd = {
     '@context': 'https://schema.org',
     '@graph': [
+      {
+        '@type': 'CollectionPage',
+        '@id': `${SITE_URL}/blog#webpage`,
+        url: `${SITE_URL}/blog`,
+        name: 'Vedoxa Blog – Mindset, Spirituality & Psychology',
+        description: 'Mindset, spirituality, relationship, psychology aur paise ki samajh par saral Hindi me lekh.',
+        inLanguage: 'hi-IN',
+        isPartOf: { '@type': 'WebSite', name: SITE_NAME, url: SITE_URL },
+      },
       {
         '@type': 'Blog',
         '@id': `${SITE_URL}/blog#blog`,
@@ -279,13 +355,19 @@ export default async function BlogIndexPage() {
         name: 'Vedoxa Blog',
         description: 'Mindset, spirituality aur paise ki samajh par saral Hindi me lekh.',
         inLanguage: 'hi-IN',
-        publisher: { '@type': 'Organization', name: 'Vedoxa', url: SITE_URL },
-        blogPost: items.map((item) => ({
+        publisher: {
+          '@type': 'Organization',
+          name: 'Vedoxa',
+          url: SITE_URL,
+          logo: { '@type': 'ImageObject', url: `${SITE_URL}/logo.svg` },
+        },
+        blogPost: items.slice(0, 60).map((item) => ({
           '@type': 'BlogPosting',
           headline: item.title,
           description: item.excerpt,
           url: `${SITE_URL}/blog/${encodeURIComponent(item.slug)}`,
-          image: item.cover || undefined,
+          image: item.cover ? absoluteUrl(item.cover) : undefined,
+          datePublished: item.ts > 0 ? new Date(item.ts).toISOString() : undefined,
         })),
       },
       {
@@ -359,7 +441,7 @@ export default async function BlogIndexPage() {
                 Vedoxa Blog
               </h1>
               <p className="mt-3 max-w-prose text-base leading-7 text-slate-600 sm:text-lg">
-                Mindset, spirituality aur paise ki samajh par saral Hindi me lekh.
+                Mindset, spirituality, psychology aur paise ki samajh par saral Hindi me practical lekh.
               </p>
               {items.length > 0 && (
                 <div className="mt-4 flex flex-wrap gap-2">
@@ -371,15 +453,23 @@ export default async function BlogIndexPage() {
                     <Icon name="tag" size={13} />
                     {categoryCount} category
                   </span>
+                  {totalReadMins > 0 && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-100 bg-sky-50/70 px-3 py-1 text-xs font-semibold text-slate-600">
+                      <Icon name="clock" size={13} />
+                      {totalReadMins >= 60
+                        ? `${Math.round(totalReadMins / 60)}+ ghante ka gyaan`
+                        : `${totalReadMins} min reading`}
+                    </span>
+                  )}
                 </div>
               )}
             </div>
           </div>
         </header>
 
-        <BlogList items={items} failed={failed} />
+        <BlogList items={items} failed={failed} siteUrl={SITE_URL} />
 
-        {/* FIX 3 UI: Books internal linking section taaki Googlebot har book ko crawl aur index kare */}
+        {/* Featured Digital Books section (High-converting + Strong Internal Linking) */}
         {featuredBooks.length > 0 && (
           <section aria-label="Popular Digital Books" className="mt-14 border-t border-sky-100 pt-10">
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -398,14 +488,19 @@ export default async function BlogIndexPage() {
             <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
               {featuredBooks.map((b) => {
                 const cover = bookCoverUrl(b.cover_path)
-                const price = formatPrice(b.final_price)
+                const pricing = getBookPricing(b)
                 const bSlug = getBookSlug(b)
                 return (
                   <li key={b.id}>
                     <Link
                       href={`/book/${encodeURIComponent(bSlug)}`}
-                      className="vx-card flex h-full flex-col rounded-2xl border border-sky-100 bg-white p-3 hover:border-sky-300"
+                      className="vx-card relative flex h-full flex-col rounded-2xl border border-sky-100 bg-white p-3 hover:border-sky-300"
                     >
+                      {pricing.discountPct > 0 && (
+                        <span className="absolute right-3.5 top-3.5 z-10 rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white shadow-sm">
+                          -{pricing.discountPct}%
+                        </span>
+                      )}
                       {cover ? (
                         <img
                           src={cover}
@@ -424,7 +519,16 @@ export default async function BlogIndexPage() {
                       <p className="mt-2.5 line-clamp-2 text-xs font-bold leading-snug text-slate-900 sm:text-sm">
                         {b.title}
                       </p>
-                      {price && <p className="mt-auto pt-1.5 text-xs font-bold text-sky-700">{price}</p>}
+                      <div className="mt-auto flex items-baseline gap-1.5 pt-1.5">
+                        {pricing.finalLabel && (
+                          <span className="text-xs font-extrabold text-sky-700">{pricing.finalLabel}</span>
+                        )}
+                        {pricing.baseLabel && (
+                          <span className="text-[11px] font-medium text-slate-400 line-through">
+                            {pricing.baseLabel}
+                          </span>
+                        )}
+                      </div>
                     </Link>
                   </li>
                 )
@@ -442,7 +546,9 @@ export default async function BlogIndexPage() {
               <Icon name="sparkles" size={20} className="text-sky-600" />
               Lekh pasand aaye?
             </p>
-            <p className="mt-1 text-slate-600">Library me aur bhi bahut kuch hai.</p>
+            <p className="mt-1 text-slate-600">
+              Vedoxa Library mein aur bhi gehri Hindi digital books aur guides padhein.
+            </p>
           </div>
           <Link
             href="/"
