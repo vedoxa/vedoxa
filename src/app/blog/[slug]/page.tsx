@@ -3,13 +3,12 @@
 import { cache } from 'react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
+import { notFound, permanentRedirect } from 'next/navigation'
 import { createClient } from '@supabase/supabase-js'
 import ArticleContent, { CopyLinkButton } from '../../../components/blog/ArticleContent'
 import NativeShareButton from '../../../components/blog/NativeShareButton'
 import { Icon, LogoMark, type IconName } from '../../../components/blog/Icon'
 
-// FIX 1: Sitemap, layout aur Search Console ke saath 100% same non-www URL rakha gaya hai
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://vedoxa.shop')
   .replace('://www.vedoxa.shop', '://vedoxa.shop')
   .replace(/\/+$/, '')
@@ -38,13 +37,16 @@ type Book = {
   slug?: string | null
   title: string
   cover_path?: string | null
+  base_price?: number | string | null
+  discount?: number | string | null
   final_price?: number | string | null
+  pages?: number | string | null
 }
 
 type PostLink = { slug: string; title: string }
 
-const BOOK_COLS = 'id, slug, title, cover_path, final_price'
-const RELATED_COLS = 'slug, title, description, cover_image, category, published_at'
+const BOOK_COLS = 'id, slug, title, cover_path, base_price, discount, final_price, pages'
+const RELATED_COLS = 'id, slug, title, description, cover_image, category, tags, published_at, created_at'
 
 /* ───────────────────────────── Data & Slug helpers ───────────────────────────── */
 
@@ -60,12 +62,10 @@ function getSupabase() {
 
 type Supa = NonNullable<ReturnType<typeof getSupabase>>
 
-// PostgREST "or" filter: post is live when it has no publish date or the date has passed
 function liveOr() {
   return `published_at.is.null,published_at.lte.${new Date().toISOString()}`
 }
 
-// FIX 2: Title ko SEO-friendly URL slug mein badalne ka smart helper (Hindi + English support)
 function slugifyText(input?: string | null): string {
   if (!input) return ''
   return String(input)
@@ -77,35 +77,39 @@ function slugifyText(input?: string | null): string {
     .replace(/^-|-$/g, '')
 }
 
-// Check karta hai ki slug kahin 'book-2dbcc52d' jaisa random auto-generated ID toh nahi hai
-function isRandomBookId(value?: string | null): boolean {
+function isRandomId(value?: string | null): boolean {
   if (!value) return true
   const v = String(value).trim()
-  return /^book-[a-f0-9]{6,}$/i.test(v) || /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(v)
+  return /^(book|post)-[a-f0-9]{6,}$/i.test(v) || /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(v)
 }
 
-// Book ke link ke liye hamesha Book ka clean naam (slug) deta hai
+function getPostSlug(p: Pick<Post, 'id' | 'slug' | 'title'>): string {
+  const raw = p.slug ? String(p.slug).trim() : ''
+  if (raw && !isRandomId(raw)) return raw
+  const fromTitle = slugifyText(p.title)
+  return fromTitle || raw || (p.id ? String(p.id) : '')
+}
+
 function getBookSlug(b: Book): string {
   const rawSlug = b.slug ? String(b.slug).trim() : ''
-  if (rawSlug && !isRandomBookId(rawSlug)) {
-    return rawSlug
-  }
+  if (rawSlug && !isRandomId(rawSlug)) return rawSlug
   const fromTitle = slugifyText(b.title)
-  if (fromTitle) {
-    return fromTitle
-  }
-  return rawSlug || String(b.id)
+  return fromTitle || rawSlug || String(b.id)
 }
 
 function bookCoverUrl(coverPath?: string | null) {
   if (!coverPath) return null
-  if (/^https?:\/\//i.test(coverPath)) return coverPath
-  return `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/books-covers/${coverPath}`
+  const clean = String(coverPath).trim()
+  if (/^https?:\/\//i.test(clean)) return clean
+  const base = (process.env.NEXT_PUBLIC_SUPABASE_URL || '').replace(/\/+$/, '')
+  if (!base) return null
+  return `${base}/storage/v1/object/public/books-covers/${clean.replace(/^\/+/, '')}`
 }
 
 function mediaUrl(value?: string | null) {
   if (!value) return null
-  return /^https?:\/\//i.test(value) || value.startsWith('/') ? value : null
+  const clean = String(value).trim()
+  return /^https?:\/\//i.test(clean) || clean.startsWith('/') ? clean : null
 }
 
 function absoluteUrl(value: string) {
@@ -124,12 +128,23 @@ function safeDecode(value: string) {
   }
 }
 
+function toIsoDate(value?: string | null): string | undefined {
+  if (!value) return undefined
+  const d = new Date(value)
+  return Number.isNaN(d.getTime()) ? undefined : d.toISOString()
+}
+
 function formatDate(value?: string | null) {
   if (!value) return ''
   const d = new Date(value)
   if (Number.isNaN(d.getTime())) return ''
   try {
-    return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })
+    return d.toLocaleDateString('en-IN', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'Asia/Kolkata',
+    })
   } catch {
     return ''
   }
@@ -138,7 +153,26 @@ function formatDate(value?: string | null) {
 function formatPrice(value: unknown) {
   if (value === null || value === undefined || value === '') return ''
   const n = Number(value)
-  return Number.isNaN(n) ? `₹${String(value)}` : `₹${n.toLocaleString('en-IN')}`
+  if (Number.isNaN(n)) return `₹${String(value)}`
+  if (n <= 0) return 'Free'
+  return `₹${n.toLocaleString('en-IN')}`
+}
+
+function getBookPricing(b: Book) {
+  const finalNum = Number(b.final_price)
+  const baseNum = Number(b.base_price)
+  const hasDiscount =
+    Number.isFinite(finalNum) &&
+    Number.isFinite(baseNum) &&
+    baseNum > finalNum &&
+    finalNum > 0
+  const pct = hasDiscount ? Math.round(((baseNum - finalNum) / baseNum) * 100) : 0
+  return {
+    finalLabel: formatPrice(b.final_price),
+    baseLabel: hasDiscount ? formatPrice(b.base_price) : '',
+    discountPct: pct >= 5 ? pct : 0,
+    finalNum: Number.isFinite(finalNum) ? finalNum : undefined,
+  }
 }
 
 function shorten(text: string, max: number) {
@@ -166,7 +200,18 @@ function countWords(text: string) {
 
 function parseTags(value: unknown): string[] {
   const list = Array.isArray(value) ? value : String(value || '').split(',')
-  return list.map((t) => String(t).trim()).filter(Boolean).slice(0, 12)
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const raw of list) {
+    const clean = String(raw).trim()
+    const key = clean.toLowerCase()
+    if (clean && !seen.has(key)) {
+      seen.add(key)
+      out.push(clean)
+    }
+    if (out.length >= 12) break
+  }
+  return out
 }
 
 function extractBookKeys(content: string): string[] {
@@ -180,12 +225,47 @@ function extractBookKeys(content: string): string[] {
   return keys
 }
 
+// Auto-extract FAQ Q&A pairs from markdown headings ending with "?" for FAQPage SEO Schema
+function extractFaqs(content: string): { question: string; answer: string }[] {
+  if (!content) return []
+  const lines = content.split(/\r?\n/)
+  const faqs: { question: string; answer: string }[] = []
+
+  for (let i = 0; i < lines.length; i++) {
+    const match = lines[i].trim().match(/^#{2,3}\s+(.+\?)\s*$/)
+    if (!match) continue
+    const question = plainText(match[1])
+    if (question.length < 10) continue
+
+    const answerLines: string[] = []
+    for (let j = i + 1; j < lines.length; j++) {
+      const l = lines[j].trim()
+      if (/^#{1,6}\s+/.test(l)) break
+      if (!l) {
+        if (answerLines.length > 0) break
+        continue
+      }
+      answerLines.push(l)
+      if (answerLines.join(' ').length > 360) break
+    }
+
+    const answer = shorten(plainText(answerLines.join(' ')), 320)
+    if (answer.length >= 25) {
+      faqs.push({ question, answer })
+    }
+    if (faqs.length >= 5) break
+  }
+
+  return faqs
+}
+
 // Real DB / network failure => throw (after one retry), so a temporary outage is never cached as a 404
 const getPost = cache(async (param: string): Promise<Post | null> => {
   const supabase = getSupabase()
   if (!supabase) return null
 
-  const slug = safeDecode(param)
+  const slug = safeDecode(param).trim()
+  if (!slug) return null
   let lastError = ''
 
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -199,27 +279,54 @@ const getPost = cache(async (param: string): Promise<Post | null> => {
       .maybeSingle()
 
     if (!error && data) return data as Post
+
     if (!error && !data) {
-      // Fallback: agar URL slug title se bana ho toh title match bhi check karein
-      const { data: allPosts } = await supabase
+      // Lightweight fallback lookup (only id, slug, title — never pulls full content for all rows)
+      const { data: candidates, error: fbError } = await supabase
         .from('posts')
-        .select('*')
+        .select('id, slug, title')
         .eq('published', true)
         .or(liveOr())
-        .limit(200)
-      const matched = (allPosts as Post[] | null)?.find(
-        (p) => p.slug === slug || slugifyText(p.title) === slugifyText(slug)
+        .limit(1000)
+
+      if (fbError) {
+        lastError = fbError.message
+        continue
+      }
+
+      const targetNorm = slugifyText(slug)
+      const matched = (candidates as Pick<Post, 'id' | 'slug' | 'title'>[] | null)?.find(
+        (p) =>
+          p.slug === slug ||
+          getPostSlug(p) === slug ||
+          (targetNorm && (slugifyText(p.title) === targetNorm || slugifyText(p.slug) === targetNorm))
       )
-      return matched ?? null
+
+      if (!matched?.id) return null
+
+      const { data: fullPost, error: fullErr } = await supabase
+        .from('posts')
+        .select('*')
+        .eq('id', matched.id)
+        .eq('published', true)
+        .maybeSingle()
+
+      if (!fullErr && fullPost) return fullPost as Post
+      if (fullErr) lastError = fullErr.message
+      return null
     }
+
     if (error) lastError = error.message
   }
 
   throw new Error(`[blog] failed to load post "${param}": ${lastError}`)
 })
 
-function pickBooks(all: Book[], content: string): Book[] {
+function pickBooks(all: Book[], post: Post): Book[] {
+  const content = post.content || ''
   const linked: Book[] = []
+
+  // 1. Explicitly linked books inside article content
   for (const key of extractBookKeys(content)) {
     const b = all.find(
       (x) =>
@@ -230,23 +337,52 @@ function pickBooks(all: Book[], content: string): Book[] {
     )
     if (b && !linked.includes(b)) linked.push(b)
   }
-  const picked = [...linked]
-  for (const b of all) {
-    if (picked.length >= 6) break
-    if (!picked.includes(b)) picked.push(b)
-  }
-  return picked.slice(0, Math.max(3, Math.min(picked.length, 6)))
+
+  // 2. Topic-relevant books matching post title/category/tags
+  const topicWords = new Set(
+    `${post.title} ${post.category || ''} ${parseTags(post.tags).join(' ')}`
+      .toLowerCase()
+      .split(/[\s,.-]+/)
+      .filter((w) => w.length >= 3)
+  )
+
+  const remaining = all
+    .filter((b) => !linked.includes(b))
+    .map((b) => {
+      const titleLower = (b.title || '').toLowerCase()
+      let score = 0
+      for (const w of topicWords) {
+        if (titleLower.includes(w)) score += 1
+      }
+      return { book: b, score }
+    })
+    .sort((a, b) => b.score - a.score)
+    .map((x) => x.book)
+
+  const picked = [...linked, ...remaining]
+  return picked.slice(0, Math.min(picked.length, 6))
 }
 
 async function adjacentPost(supabase: Supa, post: Post, dir: 'prev' | 'next'): Promise<PostLink | null> {
-  if (!post.published_at) return null
+  const anchorCol = post.published_at ? 'published_at' : 'created_at'
+  const anchorVal = post.published_at || post.created_at
+  if (!anchorVal) return null
+
   try {
-    const base = supabase.from('posts').select('slug, title').eq('published', true).or(liveOr())
+    const base = supabase
+      .from('posts')
+      .select('id, slug, title')
+      .eq('published', true)
+      .or(liveOr())
+      .neq('slug', post.slug)
+
     const { data } =
       dir === 'prev'
-        ? await base.lt('published_at', post.published_at).order('published_at', { ascending: false }).limit(1)
-        : await base.gt('published_at', post.published_at).order('published_at', { ascending: true }).limit(1)
-    return data && data[0] ? (data[0] as PostLink) : null
+        ? await base.lt(anchorCol, anchorVal).order(anchorCol, { ascending: false }).limit(1)
+        : await base.gt(anchorCol, anchorVal).order(anchorCol, { ascending: true }).limit(1)
+
+    const row = data?.[0] as Pick<Post, 'id' | 'slug' | 'title'> | undefined
+    return row ? { slug: getPostSlug(row), title: row.title } : null
   } catch {
     return null
   }
@@ -261,7 +397,7 @@ async function loadRelated(supabase: Supa, post: Post): Promise<Post[]> {
       .or(liveOr())
       .neq('slug', post.slug)
       .order('published_at', { ascending: false, nullsFirst: false })
-      .limit(24)
+      .limit(40)
     return (data as Post[] | null) ?? []
   } catch {
     return []
@@ -275,7 +411,7 @@ async function loadBooks(supabase: Supa, post: Post): Promise<Book[]> {
       .select(BOOK_COLS)
       .order('created_at', { ascending: false })
       .limit(100)
-    return pickBooks((data as Book[] | null) ?? [], post.content || '')
+    return pickBooks((data as Book[] | null) ?? [], post)
   } catch {
     return []
   }
@@ -283,7 +419,6 @@ async function loadBooks(supabase: Supa, post: Post): Promise<Book[]> {
 
 type Extras = { related: Post[]; books: Book[]; prev: PostLink | null; next: PostLink | null }
 
-// Extras are optional: if anything fails, the article itself must still render.
 async function loadExtras(post: Post): Promise<Extras> {
   const empty: Extras = { related: [], books: [], prev: null, next: null }
   const supabase = getSupabase()
@@ -297,17 +432,28 @@ async function loadExtras(post: Post): Promise<Extras> {
       adjacentPost(supabase, post, 'next'),
     ])
 
-    const skip = new Set<string>([prev?.slug, next?.slug].filter((s): s is string => Boolean(s)))
-    let pool = relatedAll.filter((r) => !skip.has(r.slug))
-    if (post.category) {
-      pool = [
-        ...pool.filter((r) => r.category === post.category),
-        ...pool.filter((r) => r.category !== post.category),
-      ]
-    }
+    const currentCanonical = getPostSlug(post)
+    const skip = new Set<string>(
+      [currentCanonical, prev?.slug, next?.slug].filter((s): s is string => Boolean(s))
+    )
 
-    // FIX 4: 3 ki jagah 6 related articles dikhaye jayenge taaki Googlebot ko strong internal linking mile
-    return { related: pool.slice(0, 6), books, prev, next }
+    const currentTags = new Set(parseTags(post.tags).map((t) => t.toLowerCase()))
+    const currentCat = (post.category || '').trim().toLowerCase()
+
+    // Rank related posts by shared tags + same category + freshness
+    const scored = relatedAll
+      .filter((r) => !skip.has(getPostSlug(r)))
+      .map((r, index) => {
+        const rTags = parseTags(r.tags).map((t) => t.toLowerCase())
+        const sharedTagCount = rTags.reduce((acc, t) => acc + (currentTags.has(t) ? 1 : 0), 0)
+        const sameCat = currentCat && (r.category || '').trim().toLowerCase() === currentCat ? 2 : 0
+        const score = sharedTagCount * 3 + sameCat - index * 0.02
+        return { post: r, score }
+      })
+      .sort((a, b) => b.score - a.score)
+      .map((x) => x.post)
+
+    return { related: scored.slice(0, 6), books, prev, next }
   } catch {
     return empty
   }
@@ -319,15 +465,23 @@ export async function generateStaticParams() {
   try {
     const { data, error } = await supabase
       .from('posts')
-      .select('slug')
+      .select('id, slug, title')
       .eq('published', true)
       .or(liveOr())
       .order('published_at', { ascending: false, nullsFirst: false })
       .limit(1000)
     if (error || !data) return []
-    return data
-      .filter((p: { slug?: string | null }) => Boolean(p.slug))
-      .map((p: { slug: string }) => ({ slug: p.slug }))
+
+    const seen = new Set<string>()
+    const params: { slug: string }[] = []
+    for (const p of data as Pick<Post, 'id' | 'slug' | 'title'>[]) {
+      const s = getPostSlug(p)
+      if (s && !seen.has(s)) {
+        seen.add(s)
+        params.push({ slug: s })
+      }
+    }
+    return params
   } catch {
     return []
   }
@@ -361,7 +515,7 @@ function ShareBar({ url, title }: { url: string; title: string }) {
     <section aria-label="Share this article" className={`vx-noprint mt-10 p-5 sm:p-6 ${SURFACE}`}>
       <p className="flex items-center gap-2 text-base font-bold text-slate-900">
         <Icon name="sparkles" size={18} className="text-sky-600" />
-        Enjoyed this article? Share it with your friends
+        Lekh pasand aaya? Apne doston ke saath share karein
       </p>
       <div className="mt-4 flex flex-wrap gap-2.5">
         <NativeShareButton url={url} title={title} className={PILL} />
@@ -406,14 +560,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     return { title: 'Article not found', robots: { index: false, follow: false } }
   }
 
-  const url = postUrl(post.slug)
+  const canonicalSlug = getPostSlug(post)
+  const url = postUrl(canonicalSlug)
   const description = post.description
     ? shorten(post.description, 155)
     : shorten(plainText(post.content || ''), 155)
   const cover = mediaUrl(post.cover_image)
   const coverAbs = cover ? absoluteUrl(cover) : null
   const tags = parseTags(post.tags)
-  const publishedAt = post.published_at || post.created_at || undefined
+  const publishedIso = toIsoDate(post.published_at || post.created_at)
+  const modifiedIso = toIsoDate(post.updated_at) || publishedIso
   const author = { name: 'Vedoxa Editorial', url: SITE_URL }
 
   return {
@@ -443,12 +599,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       siteName: SITE_NAME,
       type: 'article',
       locale: 'hi_IN',
-      publishedTime: publishedAt,
-      modifiedTime: post.updated_at || publishedAt,
+      publishedTime: publishedIso,
+      modifiedTime: modifiedIso,
       authors: ['Vedoxa Editorial'],
       section: post.category || undefined,
       tags: tags.length ? tags : undefined,
-      images: coverAbs ? [{ url: coverAbs, alt: post.title }] : undefined,
+      images: coverAbs
+        ? [{ url: coverAbs, width: 1280, height: 720, alt: post.title }]
+        : undefined,
     },
     twitter: {
       card: coverAbs ? 'summary_large_image' : 'summary',
@@ -467,7 +625,15 @@ export default async function BlogPostPage({ params }: Props) {
 
   if (!post) notFound()
 
-  const url = postUrl(post.slug)
+  const canonicalSlug = getPostSlug(post)
+  const requestedSlug = safeDecode(slug).trim()
+
+  // Redirect alternate/random slugs permanently to the clean canonical URL
+  if (canonicalSlug && requestedSlug !== canonicalSlug) {
+    permanentRedirect(`/blog/${encodeURIComponent(canonicalSlug)}`)
+  }
+
+  const url = postUrl(canonicalSlug)
   const content = post.content || ''
   const { related, books, prev, next } = await loadExtras(post)
 
@@ -477,8 +643,12 @@ export default async function BlogPostPage({ params }: Props) {
   const cover = mediaUrl(post.cover_image)
   const coverAbs = cover ? absoluteUrl(cover) : null
   const tags = parseTags(post.tags)
+  const categoryName = (post.category || '').trim() || 'Vedoxa Special'
   const description = post.description || shorten(text, 155)
   const publishedAt = post.published_at || post.created_at || null
+  const publishedIso = toIsoDate(publishedAt)
+  const modifiedIso = toIsoDate(post.updated_at) || publishedIso
+  const faqs = extractFaqs(content)
 
   const updated = Boolean(
     post.updated_at &&
@@ -486,57 +656,97 @@ export default async function BlogPostPage({ params }: Props) {
       new Date(post.updated_at).getTime() - new Date(publishedAt).getTime() > 24 * 60 * 60 * 1000
   )
 
-  // FIX 5: Enhanced Schema Markup (BlogPosting + Speakable for AI Overviews + Book Mentions)
-  const jsonLd = {
-    '@context': 'https://schema.org',
-    '@graph': [
-      {
-        '@type': ['Article', 'BlogPosting'],
-        '@id': `${url}#article`,
-        url,
-        headline: post.title,
-        description,
-        inLanguage: 'hi-IN',
-        datePublished: publishedAt || undefined,
-        dateModified: post.updated_at || publishedAt || undefined,
-        mainEntityOfPage: { '@type': 'WebPage', '@id': url },
-        image: coverAbs ? [coverAbs] : undefined,
-        thumbnailUrl: coverAbs || undefined,
-        wordCount: words,
-        timeRequired: `PT${readMins}M`,
-        articleSection: post.category || undefined,
-        keywords: tags.length ? tags.join(', ') : post.title,
-        isAccessibleForFree: true,
-        speakable: {
-          '@type': 'SpeakableSpecification',
-          cssSelector: ['h1', '.ac-lead', '.ac-h2'],
-        },
-        mentions: books.length
-          ? books.map((b) => ({
+  const breadcrumbItems: Record<string, unknown>[] = [
+    { '@type': 'ListItem', position: 1, name: 'Vedoxa', item: SITE_URL },
+    { '@type': 'ListItem', position: 2, name: 'Blog', item: `${SITE_URL}/blog` },
+  ]
+  if (post.category) {
+    breadcrumbItems.push({
+      '@type': 'ListItem',
+      position: 3,
+      name: categoryName,
+      item: `${SITE_URL}/blog?cat=${encodeURIComponent(categoryName)}`,
+    })
+    breadcrumbItems.push({ '@type': 'ListItem', position: 4, name: post.title, item: url })
+  } else {
+    breadcrumbItems.push({ '@type': 'ListItem', position: 3, name: post.title, item: url })
+  }
+
+  const graph: Record<string, unknown>[] = [
+    {
+      '@type': ['Article', 'BlogPosting'],
+      '@id': `${url}#article`,
+      url,
+      headline: post.title,
+      description,
+      inLanguage: 'hi-IN',
+      datePublished: publishedIso,
+      dateModified: modifiedIso,
+      mainEntityOfPage: { '@type': 'WebPage', '@id': url },
+      image: coverAbs
+        ? [{ '@type': 'ImageObject', url: coverAbs, width: 1280, height: 720 }]
+        : undefined,
+      thumbnailUrl: coverAbs || undefined,
+      wordCount: words,
+      timeRequired: `PT${readMins}M`,
+      articleSection: categoryName,
+      keywords: tags.length ? tags.join(', ') : post.title,
+      isAccessibleForFree: true,
+      speakable: {
+        '@type': 'SpeakableSpecification',
+        cssSelector: ['h1', '.ac-lead', '.ac-h2'],
+      },
+      mentions: books.length
+        ? books.map((b) => {
+            const p = getBookPricing(b)
+            return {
               '@type': 'Book',
               name: b.title,
               url: `${SITE_URL}/book/${encodeURIComponent(getBookSlug(b))}`,
-            }))
-          : undefined,
-        isPartOf: { '@type': 'Blog', name: `${SITE_NAME} Blog`, url: `${SITE_URL}/blog` },
-        author: { '@type': 'Organization', name: 'Vedoxa', url: SITE_URL },
-        publisher: {
-          '@type': 'Organization',
-          name: 'Vedoxa',
-          url: SITE_URL,
-          logo: { '@type': 'ImageObject', url: `${SITE_URL}/logo.svg` },
+              ...(p.finalNum !== undefined
+                ? {
+                    offers: {
+                      '@type': 'Offer',
+                      price: p.finalNum,
+                      priceCurrency: 'INR',
+                      availability: 'https://schema.org/InStock',
+                    },
+                  }
+                : {}),
+            }
+          })
+        : undefined,
+      isPartOf: { '@type': 'Blog', name: `${SITE_NAME} Blog`, url: `${SITE_URL}/blog` },
+      author: { '@type': 'Organization', name: 'Vedoxa Editorial', url: SITE_URL },
+      publisher: {
+        '@type': 'Organization',
+        name: 'Vedoxa',
+        url: SITE_URL,
+        logo: { '@type': 'ImageObject', url: `${SITE_URL}/logo.svg` },
+      },
+    },
+    {
+      '@type': 'BreadcrumbList',
+      itemListElement: breadcrumbItems,
+    },
+  ]
+
+  if (faqs.length > 0) {
+    graph.push({
+      '@type': 'FAQPage',
+      '@id': `${url}#faq`,
+      mainEntity: faqs.map((f) => ({
+        '@type': 'Question',
+        name: f.question,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: f.answer,
         },
-      },
-      {
-        '@type': 'BreadcrumbList',
-        itemListElement: [
-          { '@type': 'ListItem', position: 1, name: 'Vedoxa', item: SITE_URL },
-          { '@type': 'ListItem', position: 2, name: 'Blog', item: `${SITE_URL}/blog` },
-          { '@type': 'ListItem', position: 3, name: post.title, item: url },
-        ],
-      },
-    ],
+      })),
+    })
   }
+
+  const jsonLd = { '@context': 'https://schema.org', '@graph': graph }
 
   return (
     <div
@@ -582,6 +792,16 @@ export default async function BlogPostPage({ params }: Props) {
                 Blog
               </Link>
             </li>
+            {post.category && (
+              <>
+                <li aria-hidden="true" className="hidden text-slate-300 sm:inline">/</li>
+                <li className="hidden shrink-0 sm:inline">
+                  <Link href={`/blog?cat=${encodeURIComponent(categoryName)}`} className={CRUMB}>
+                    {categoryName}
+                  </Link>
+                </li>
+              </>
+            )}
             <li aria-hidden="true" className="text-slate-300">/</li>
             <li className="min-w-0 flex-1 truncate text-slate-400" aria-current="page">
               {post.title}
@@ -599,10 +819,13 @@ export default async function BlogPostPage({ params }: Props) {
 
             <div className="relative">
               <div className="mb-4 flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-100 px-3 py-1 text-xs font-bold text-sky-800">
+                <Link
+                  href={`/blog?cat=${encodeURIComponent(categoryName)}`}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-sky-100 px-3 py-1 text-xs font-bold text-sky-800 transition-colors hover:bg-sky-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                >
                   <Icon name="tag" size={13} />
-                  {post.category || 'Vedoxa Special'}
-                </span>
+                  {categoryName}
+                </Link>
                 <span className={CHIP}>
                   <Icon name="clock" size={13} />
                   {readMins} min read
@@ -629,18 +852,21 @@ export default async function BlogPostPage({ params }: Props) {
                   <div>
                     <p className="font-bold leading-none text-slate-900">Vedoxa Editorial</p>
                     {publishedAt && formatDate(publishedAt) && (
-                      <time dateTime={publishedAt} className="mt-1 flex items-center gap-1 text-[11px] text-slate-500">
+                      <time dateTime={publishedIso} className="mt-1 flex items-center gap-1 text-[11px] text-slate-500">
                         <Icon name="calendar" size={12} />
                         {formatDate(publishedAt)}
                       </time>
                     )}
                   </div>
                 </div>
-                {updated && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+                {updated && post.updated_at && (
+                  <time
+                    dateTime={modifiedIso}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700"
+                  >
                     <Icon name="check" size={13} />
                     Updated {formatDate(post.updated_at)}
-                  </span>
+                  </time>
                 )}
               </div>
             </div>
@@ -660,19 +886,22 @@ export default async function BlogPostPage({ params }: Props) {
           )}
 
           <div className="mt-6">
-            <ArticleContent content={content} articleId={post.slug} />
+            <ArticleContent content={content} articleId={canonicalSlug} />
           </div>
         </article>
 
+        {/* Clickable Tags synced with BlogList ?tag= filter */}
         {tags.length > 0 && (
           <ul className="vx-noprint mt-8 flex flex-wrap gap-2" aria-label="Tags">
             {tags.map((t) => (
-              <li
-                key={t}
-                className="inline-flex items-center gap-1 rounded-full border border-sky-100 bg-white px-3 py-1 text-xs font-medium text-slate-600"
-              >
-                <Icon name="tag" size={12} className="text-sky-600" />
-                {t}
+              <li key={t}>
+                <Link
+                  href={`/blog?tag=${encodeURIComponent(t)}`}
+                  className="inline-flex items-center gap-1 rounded-full border border-sky-100 bg-white px-3 py-1 text-xs font-medium text-slate-600 transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                >
+                  <Icon name="tag" size={12} className="text-sky-600" />
+                  {t}
+                </Link>
               </li>
             ))}
           </ul>
@@ -680,7 +909,7 @@ export default async function BlogPostPage({ params }: Props) {
 
         <ShareBar url={url} title={post.title} />
 
-        {/* Author card */}
+        {/* Author & Library CTA card */}
         <section
           aria-label="About the author"
           className={`vx-noprint mt-6 flex flex-wrap items-center gap-4 p-5 sm:flex-nowrap sm:p-6 ${SURFACE}`}
@@ -688,34 +917,47 @@ export default async function BlogPostPage({ params }: Props) {
           <LogoMark size={48} uid="author" className="shrink-0" />
           <div className="min-w-0 flex-1 basis-48">
             <p className="font-bold text-slate-900">Written by Vedoxa Editorial</p>
-            <p className="mt-0.5 text-sm text-slate-500">Discover more guides, stories and books from the Vedoxa library.</p>
+            <p className="mt-0.5 text-sm text-slate-500">
+              Mindset, psychology, spirituality aur self-growth par practical Hindi guides aur digital books.
+            </p>
           </div>
           <Link
             href="/explore"
             className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-sky-700 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-sky-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:ring-offset-2"
           >
-            Explore
+            Explore Books
             <Icon name="arrowRight" size={15} />
           </Link>
         </section>
 
+        {/* Recommended Books with Discount & Pages */}
         {books.length > 0 && (
           <section className="vx-noprint mt-14 border-t border-sky-100 pt-10">
-            <h2 className="vx-display mb-5 flex items-center gap-2 text-xl font-extrabold text-slate-900">
-              <Icon name="book" size={22} className="text-sky-600" />
-              Recommended books on this topic
-            </h2>
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="vx-display flex items-center gap-2 text-xl font-extrabold text-slate-900">
+                <Icon name="book" size={22} className="text-sky-600" />
+                Is vishay par recommended kitabein
+              </h2>
+              <Link href="/explore" className="text-xs font-bold text-sky-700 hover:text-sky-900">
+                Sabhi dekhein →
+              </Link>
+            </div>
             <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3">
               {books.map((b) => {
                 const c = bookCoverUrl(b.cover_path)
-                const price = formatPrice(b.final_price)
+                const pricing = getBookPricing(b)
                 const bookSlug = getBookSlug(b)
                 return (
                   <li key={b.id}>
                     <Link
                       href={`/book/${encodeURIComponent(bookSlug)}`}
-                      className="vx-card block h-full rounded-2xl border border-sky-100 bg-white p-3 hover:border-sky-300"
+                      className="vx-card relative flex h-full flex-col rounded-2xl border border-sky-100 bg-white p-3 hover:border-sky-300"
                     >
+                      {pricing.discountPct > 0 && (
+                        <span className="absolute right-4 top-4 z-10 rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold text-white shadow-sm">
+                          {pricing.discountPct}% OFF
+                        </span>
+                      )}
                       {c ? (
                         <img
                           src={c}
@@ -732,9 +974,21 @@ export default async function BlogPostPage({ params }: Props) {
                         </div>
                       )}
                       <p className="mt-3 line-clamp-2 text-sm font-bold leading-snug text-slate-900">{b.title}</p>
-                      <div className="mt-1.5 flex items-center justify-between gap-2">
-                        {price ? <p className="text-sm font-bold text-sky-700">{price}</p> : <span />}
-                        <Icon name="arrowRight" size={15} className="text-sky-600" />
+                      {b.pages ? (
+                        <p className="mt-1 text-[11px] font-medium text-slate-400">{b.pages} Pages • Instant PDF</p>
+                      ) : null}
+                      <div className="mt-auto flex items-center justify-between gap-2 pt-2">
+                        <div className="flex items-baseline gap-1.5">
+                          {pricing.finalLabel && (
+                            <span className="text-sm font-extrabold text-sky-700">{pricing.finalLabel}</span>
+                          )}
+                          {pricing.baseLabel && (
+                            <span className="text-xs font-medium text-slate-400 line-through">
+                              {pricing.baseLabel}
+                            </span>
+                          )}
+                        </div>
+                        <Icon name="arrowRight" size={15} className="shrink-0 text-sky-600" />
                       </div>
                     </Link>
                   </li>
@@ -753,21 +1007,24 @@ export default async function BlogPostPage({ params }: Props) {
           </section>
         )}
 
+        {/* Smart Related Articles */}
         {related.length > 0 && (
           <section className="vx-noprint mt-12">
             <h2 className="vx-display mb-4 flex items-center gap-2 text-xl font-extrabold text-slate-900">
               <Icon name="sparkles" size={22} className="text-sky-600" />
-              You might also like
+              Ye lekh bhi aapko pasand aayenge
             </h2>
             <ul className="grid gap-3">
               {related.map((r) => {
                 const rc = mediaUrl(r.cover_image)
+                const rSlug = getPostSlug(r)
                 const snippet = r.description ? shorten(r.description, 110) : ''
-                const date = formatDate(r.published_at)
+                const dateVal = r.published_at || r.created_at
+                const date = formatDate(dateVal)
                 return (
-                  <li key={r.slug}>
+                  <li key={rSlug}>
                     <Link
-                      href={`/blog/${encodeURIComponent(r.slug)}`}
+                      href={`/blog/${encodeURIComponent(rSlug)}`}
                       className="vx-card flex gap-4 rounded-2xl border border-sky-100 bg-white p-4 hover:border-sky-300"
                     >
                       {rc && (
@@ -794,10 +1051,10 @@ export default async function BlogPostPage({ params }: Props) {
                           <span className="mt-1 line-clamp-2 block text-sm text-slate-600">{snippet}</span>
                         )}
                         {date && (
-                          <span className="mt-2 flex items-center gap-1 text-xs text-slate-500">
+                          <time dateTime={toIsoDate(dateVal)} className="mt-2 flex items-center gap-1 text-xs text-slate-500">
                             <Icon name="calendar" size={12} />
                             {date}
-                          </span>
+                          </time>
                         )}
                       </span>
                     </Link>
@@ -808,6 +1065,7 @@ export default async function BlogPostPage({ params }: Props) {
           </section>
         )}
 
+        {/* Prev / Next Navigation */}
         {(prev || next) && (
           <nav aria-label="Previous and next articles" className="vx-noprint mt-12 grid gap-3 sm:grid-cols-2">
             {prev ? (
